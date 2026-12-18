@@ -1,0 +1,57 @@
+{
+  "ai_client_ctor": {
+    "arc": true,
+    "out": "tests/conformance/ai_client_ctor.out",
+    "src": "tests/conformance/ai_client_ctor.zan"
+  },
+  "ai_memory": {
+    "arc": true,
+    "out": "tests/conformance/ai_memory.out",
+    "src": "tests/conformance/ai_memory.zan"
+  },
+  "ai_pipeline": {
+    "arc": true,
+    "out": "tests/conformance/ai_pipeline.out",
+    "src": "tests/conformance/ai_pipeline.zan"
+  },
+  "ai_rag": {
+    "arc": true,
+    "out": "tests/conformance/ai_rag.out",
+    "src": "tests/conformance/ai_rag.zan"
+  },
+  "ai_remote": {
+    "arc": true,
+    "out": "tests/conformance/ai_remote.out",
+    "src": "tests/conformance/ai_remote.zan"
+  },
+  "ai_rerank": {
+    "arc": true,
+    "out": "tests/conformance/ai_rerank.out",
+    "src": "tests/conformance/ai_rerank.zan"
+  },
+  "ai_stream": {
+    "arc": true,
+    "out": "tests/conformance/ai_stream.out",
+    "src": "tests/conformance/ai_stream.zan"
+  },
+  "ai_stream_tools": {
+    "arc": true,
+    "out": "tests/conformance/ai_stream_tools.out",
+    "src": "tests/conformance/ai_stream_tools.zan"
+  },
+  "ai_tools": {
+    "arc": true,
+    "out": "tests/conformance/ai_tools.out",
+    "src": "tests/conformance/ai_tools.zan"
+  },
+  "anthropic_client": {
+    "arc": true,
+    "out": "tests/conformance/anthropic_client.out",
+    "src": "tests/conformance/anthropic_client.zan"
+  },
+  "mcp_client": {
+    "arc": true,
+    "out": "tests/conformance/mcp_client.out",
+    "src": "tests/conformance/mcp_client.zan"
+  }
+}
