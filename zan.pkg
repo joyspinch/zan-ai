@@ -4,8 +4,9 @@ version = "1.0.0"
 description = "Official full-stack AI runtime, LLM clients, RAG vector pipelines, MCP protocol client, and knowledge indexing for Zan"
 author = "Zan Team"
 license = "MIT"
+capabilities = ["File", "Native", "Net", "Process"]
 
 [dependencies]
-Zan.Data = "^1.0.0"
-Zan.Json = "^1.0.0"
-Zan.Net = "^1.0.0"
+Zan.Data = { version = "^1.0.0", source = "github:joyspinch/zan-data#main" }
+Zan.Json = { version = "^1.0.0", source = "github:joyspinch/zan-json#main" }
+Zan.Net = { version = "^1.0.0", source = "github:joyspinch/zan-net#main" }
