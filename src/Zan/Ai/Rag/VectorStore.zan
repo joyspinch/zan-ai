@@ -143,10 +143,15 @@ public class VectorStore {
 
     // 从状态恢复。
     public static VectorStore ImportState(string json) {
-        if (json == null || json.Length == 0) {
+        if (json == null || json.Length == 0 || json.Length > 67108864) {
             throw new ArgumentException("向量存储状态不是合法 JSON 对象");
         }
-        JsonDoc doc = JsonDoc.Parse(json);
+        JsonDoc doc = null;
+        try {
+            doc = JsonDoc.Parse(json);
+        } catch (Exception _ex) {
+            throw new ArgumentException("向量存储状态不是合法 JSON 对象");
+        }
         if (doc == null || doc.root < 0 || doc.KindAt(doc.root) != 5) {
             throw new ArgumentException("向量存储状态不是合法 JSON 对象");
         }
@@ -180,7 +185,11 @@ public class VectorStore {
         int idxNode = doc.Get(doc.root, "index");
         if (idxNode >= 0 && doc.KindAt(idxNode) == 5) {
             string idxJson = doc.ToJson(idxNode);
-            store.index = VectorIndex.ImportState(JsonValue.Parse(idxJson));
+            try {
+                store.index = VectorIndex.ImportState(JsonValue.Parse(idxJson));
+            } catch (Exception _ex) {
+                throw new ArgumentException("向量存储索引状态无效");
+            }
         }
 
         return store;
