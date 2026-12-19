@@ -172,12 +172,11 @@ public class Chunking {
         if (overlap >= maxChars) { overlap = maxChars - 1; }
 
         int len = text.Length;
-        nint ptr = (nint)(text);
 
         // 1) 切成小段（扁平并行起止列表，零 int[] 堆分配）。
         List<int> pieceStarts = new List<int>();
         List<int> pieceEnds = new List<int>();
-        Chunking.CutRecursive(text, ptr, 0, len, maxChars, 0, pieceStarts, pieceEnds);
+        Chunking.CutRecursive(text, 0, len, maxChars, 0, pieceStarts, pieceEnds);
 
         // 2) 合并相邻小段（合并后不超 maxChars 才合），直接产出块（免建 blockStarts/blockEnds 中间表）。
         int pCount = pieceStarts.Count;
@@ -218,25 +217,25 @@ public class Chunking {
     // 在 [lo, hi) 区间内查找第 s 个分隔符（严格不越界扫描 hi 之后）。
     // 分隔符优先级：
     // 0:"\n\n" 1:"\n" 2:"。" 3:"！" 4:"？" 5:"." 6:"!" 7:"?" 8:"，" 9:"," 10:" "
-    private static int FindSepBounded(string text, nint ptr, int lo, int hi, int s, out int sepLen) {
+    private static int FindSepBounded(string text, int lo, int hi, int s, out int sepLen) {
         if (s == 0) {
             sepLen = 2;
             int pos = lo;
             int limit = hi - 1;
             while (pos < limit) {
-                int at = NativeMemory.Find(ptr, pos, 10, limit - pos);
+                int at = Buffer.IndexOf(text, pos, limit - pos, (byte)10);
                 if (at < 0) { return -1; }
                 if ((text[at + 1] & 255) == 10) { return at; }
                 pos = at + 1;
             }
             return -1;
         }
-        if (s == 1) { sepLen = 1; return NativeMemory.Find(ptr, lo, 10, hi - lo); }
-        if (s == 5) { sepLen = 1; return NativeMemory.Find(ptr, lo, 46, hi - lo); }
-        if (s == 6) { sepLen = 1; return NativeMemory.Find(ptr, lo, 33, hi - lo); }
-        if (s == 7) { sepLen = 1; return NativeMemory.Find(ptr, lo, 63, hi - lo); }
-        if (s == 9) { sepLen = 1; return NativeMemory.Find(ptr, lo, 44, hi - lo); }
-        if (s == 10) { sepLen = 1; return NativeMemory.Find(ptr, lo, 32, hi - lo); }
+        if (s == 1) { sepLen = 1; return Buffer.IndexOf(text, lo, hi - lo, (byte)10); }
+        if (s == 5) { sepLen = 1; return Buffer.IndexOf(text, lo, hi - lo, (byte)46); }
+        if (s == 6) { sepLen = 1; return Buffer.IndexOf(text, lo, hi - lo, (byte)33); }
+        if (s == 7) { sepLen = 1; return Buffer.IndexOf(text, lo, hi - lo, (byte)63); }
+        if (s == 9) { sepLen = 1; return Buffer.IndexOf(text, lo, hi - lo, (byte)44); }
+        if (s == 10) { sepLen = 1; return Buffer.IndexOf(text, lo, hi - lo, (byte)32); }
 
         // 3 字节 UTF-8 标点
         sepLen = 3;
@@ -250,7 +249,7 @@ public class Chunking {
         int p = lo;
         int lim3 = hi - 2;
         while (p < lim3) {
-            int at = NativeMemory.Find(ptr, p, b0, lim3 - p);
+            int at = Buffer.IndexOf(text, p, lim3 - p, (byte)b0);
             if (at < 0) { return -1; }
             if ((text[at + 1] & 255) == b1 && (text[at + 2] & 255) == b2) { return at; }
             p = at + 1;
@@ -259,13 +258,13 @@ public class Chunking {
     }
 
     // 递归切分：把 [lo, hi) 切成不超过 maxChars 的若干段。
-    private static void CutRecursive(string text, nint ptr, int lo, int hi, int maxChars,
+    private static void CutRecursive(string text, int lo, int hi, int maxChars,
     int sepIndex, List<int> pieceStarts, List<int> pieceEnds) {
         while (hi - lo > maxChars) {
             bool splitDone = false;
             for (int s = sepIndex; s < 11; s = s + 1) {
                 int sepLen = 0;
-                int cut = Chunking.FindSepBounded(text, ptr, lo, hi, s, out sepLen);
+                int cut = Chunking.FindSepBounded(text, lo, hi, s, out sepLen);
                 if (cut < 0) { continue; }
                 int segEnd = cut + sepLen;
                 if (segEnd >= hi) { continue; }
@@ -274,7 +273,7 @@ public class Chunking {
                         pieceStarts.Add(lo);
                         pieceEnds.Add(segEnd);
                     } else {
-                        Chunking.CutRecursive(text, ptr, lo, segEnd, maxChars, s + 1, pieceStarts, pieceEnds);
+                        Chunking.CutRecursive(text, lo, segEnd, maxChars, s + 1, pieceStarts, pieceEnds);
                     }
                     lo = segEnd;
                     splitDone = true;
@@ -527,12 +526,11 @@ public class Chunking {
         return outp;
     }
 
-    // 按段落切（空行分段）。单遍 NativeMemory.Find('\n') 定位 \n\n 或 \r\n\r\n。
+    // 按段落切（空行分段）。单遍 Buffer.IndexOf('\n') 定位 \n\n 或 \r\n\r\n。
     public static List<AiChunk> Paragraphs(string text) {
         List<AiChunk> outp = new List<AiChunk>();
         if (text == null || text.Length == 0) { return outp; }
         int len = text.Length;
-        nint ptr = (nint)(text);
         int index = 0;
         int lo = 0;
         while (lo < len) {
@@ -540,7 +538,7 @@ public class Chunking {
             int gapLen = 2;
             int scan = lo;
             while (scan < len) {
-                int nl = NativeMemory.Find(ptr, scan, 10, len - scan);
+                int nl = Buffer.IndexOf(text, scan, len - scan, (byte)10);
                 if (nl < 0) { break; }
                 if (nl > lo && (text[nl - 1] & 255) == 13
                     && nl + 2 < len && (text[nl + 1] & 255) == 13 && (text[nl + 2] & 255) == 10) {
@@ -576,7 +574,7 @@ public class Chunking {
         return false;
     }
 
-    // 把块拼回一段文本（单次预估总长 + NativeMemory.Copy 直写）。
+    // 把块拼回一段文本（单次预估总长 + Buffer.CopyString 直写）。
     public static string Join(List<AiChunk> chunks, string sep) {
         if (chunks == null || chunks.Count == 0) { return ""; }
         int n = chunks.Count;
@@ -597,22 +595,20 @@ public class Chunking {
         }
         int total = (int)totalLong;
         byte[] buf = new byte[total];
-        nint dst = (nint)(buf);
-        nint sepPtr = sepLen > 0 ? (nint)(sep) : (nint)0;
         int pos = 0;
         for (int i = 0; i < n; i = i + 1) {
             if (i > 0 && sepLen > 0) {
-                NativeMemory.Copy(dst + (nint)pos, sepPtr, sepLen);
+                Buffer.CopyString(sep, 0, buf, pos, sepLen);
                 pos = pos + sepLen;
             }
             AiChunk c = chunks[i];
             string t = c != null ? c.text : null;
             if (t != null && t.Length > 0) {
-                NativeMemory.Copy(dst + (nint)pos, (nint)(t), t.Length);
+                Buffer.CopyString(t, 0, buf, pos, t.Length);
                 pos = pos + t.Length;
             }
         }
-        return NativeMemory.GetString(dst, 0, pos);
+        return Buffer.GetString(buf, 0, pos);
     }
 
     private static int BackToCharBoundary(string text, int at) {

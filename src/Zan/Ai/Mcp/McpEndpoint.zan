@@ -147,14 +147,14 @@ public class McpEndpoint {
                 }
             }
             if (pathEnd > slash) {
-                pathStr = NativeMemory.GetString(up, slash, pathEnd - slash);
+                pathStr = url.Substring(slash, pathEnd - slash);
             }
         }
 
         McpEndpoint e = new McpEndpoint();
         e.tls = tls;
         e.port = port;
-        e.host = NativeMemory.GetString(up, hostStart, hostEnd - hostStart);
+        e.host = url.Substring(hostStart, hostEnd - hostStart);
         e.path = pathStr;
         return e;
     }

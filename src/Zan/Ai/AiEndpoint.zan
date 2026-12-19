@@ -60,15 +60,14 @@ public class AiEndpoint {
         }
         int total = (int)totalL;
         byte[] buf = new byte[total];
-        nint bp = (nint)buf;
         if (this.tls) {
-            NativeMemory.Copy(bp, (nint)"https://", 8);
+            Buffer.CopyString("https://", 0, buf, 0, 8);
         } else {
-            NativeMemory.Copy(bp, (nint)"http://", 7);
+            Buffer.CopyString("http://", 0, buf, 0, 7);
         }
         int di = schemeLen;
         if (needBrackets) { buf[di] = 91; di = di + 1; }
-        if (hlen > 0) { NativeMemory.Copy(bp + (nint)di, (nint)h, hlen); di = di + hlen; }
+        if (hlen > 0) { Buffer.CopyString(h, 0, buf, di, hlen); di = di + hlen; }
         if (needBrackets) { buf[di] = 93; di = di + 1; }
         if (needPort) {
             buf[di] = 58;
@@ -89,8 +88,8 @@ public class AiEndpoint {
                 di = endPos;
             }
         }
-        if (plen > 0) { NativeMemory.Copy(bp + (nint)di, (nint)p, plen); }
-        return NativeMemory.GetString(bp, 0, total);
+        if (plen > 0) { Buffer.CopyString(p, 0, buf, di, plen); }
+        return Buffer.GetString(buf, 0, total);
     }
 
     private static const int MaxUrlLength = 8192;
@@ -184,14 +183,14 @@ public class AiEndpoint {
                 pathEnd = pathEnd - 1;
             }
             if (pathEnd > slash) {
-                pathStr = NativeMemory.GetString(up, slash, pathEnd - slash);
+                pathStr = url.Substring(slash, pathEnd - slash);
             }
         }
 
         AiEndpoint e = new AiEndpoint();
         e.tls = tls;
         e.port = port;
-        e.host = NativeMemory.GetString(up, hostStart, hostEnd - hostStart);
+        e.host = url.Substring(hostStart, hostEnd - hostStart);
         e.path = pathStr;
         return e;
     }
