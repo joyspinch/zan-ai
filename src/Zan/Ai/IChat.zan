@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Zan.Ai;
 
-// 对话后端统一契约：以协议无关的 AiMessage/AiTool 实体隔离 OpenAI 与 Anthropic 线格式差异。
+// 对话后端统一契约：以协议无关的 AiMessage/AiTool 实体统一不同大模型后端的线格式。
 // 非流式失败返回 null（原因在 LastError()），不使用异常传递业务失败。
 public interface IChat {
     // 多轮补全（复制初始 messages，不修改调用方列表）；失败返回 null。

@@ -22,11 +22,7 @@ public class AiConfig {
     public int requestLimitBytes;
     public int responseLimitBytes;
 
-    // 一次回复的 token 上限。
-    //
-    // **Anthropic 的 `max_tokens` 是必填**（不给直接 400），OpenAI 兼容
-    // 那边是可选的 `max_completion_tokens`——所以这个字段对两种协议都有
-    // 用，OpenAI 兼容的客户端目前不读它。
+    // 单次回复的生成 token 上限。
     public int maxTokens;
 
     public AiConfig(string baseUrl, string apiKey, string model) {

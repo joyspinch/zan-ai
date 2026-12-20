@@ -44,11 +44,6 @@
     "out": "tests/conformance/ai_tools.out",
     "src": "tests/conformance/ai_tools.zan"
   },
-  "anthropic_client": {
-    "arc": true,
-    "out": "tests/conformance/anthropic_client.out",
-    "src": "tests/conformance/anthropic_client.zan"
-  },
   "mcp_client": {
     "arc": true,
     "out": "tests/conformance/mcp_client.out",

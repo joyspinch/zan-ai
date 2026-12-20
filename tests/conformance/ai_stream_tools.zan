@@ -10,7 +10,6 @@
 // - **请求形状**：`stream: true`、工具声明的两种形状、路径。
 // - **回调返回 false** → 调用方主动停止（**不算失败**）。
 // - **流内错误帧** → 报进 `error`，但错误之前收到的内容仍然交回。
-// - Anthropic 的用量**拆两帧**发 → 合并而不是覆盖。
 // - 坏帧跳过，不让整条流断掉。
 //
 // 假端点是本进程内起的裸 TCP 服务（按 SSE 的分块帧写），这样能精确控制
@@ -153,73 +152,6 @@ class Prog {
         choices.Append(choice);
         JsonValue root = JsonValue.NewObject();
         root.Put("choices", choices);
-        return "data: " + root.ToJson() + "\n\n";
-    }
-
-    static string AnthropicMessageStart(int inputTokens) {
-        JsonValue usage = JsonValue.NewObject();
-        usage.PutInt("input_tokens", inputTokens);
-        JsonValue message = JsonValue.NewObject();
-        message.Put("usage", usage);
-        JsonValue root = JsonValue.NewObject();
-        root.PutStr("type", "message_start");
-        root.Put("message", message);
-        return "data: " + root.ToJson() + "\n\n";
-    }
-
-    static string AnthropicToolStart(int index, string id, string name) {
-        JsonValue block = JsonValue.NewObject();
-        block.PutStr("type", "tool_use");
-        block.PutStr("id", id);
-        block.PutStr("name", name);
-        JsonValue root = JsonValue.NewObject();
-        root.PutStr("type", "content_block_start");
-        root.PutInt("index", index);
-        root.Put("content_block", block);
-        return "data: " + root.ToJson() + "\n\n";
-    }
-
-    static string AnthropicTextDelta(int index, string text) {
-        JsonValue delta = JsonValue.NewObject();
-        delta.PutStr("type", "text_delta");
-        delta.PutStr("text", text);
-        JsonValue root = JsonValue.NewObject();
-        root.PutStr("type", "content_block_delta");
-        root.PutInt("index", index);
-        root.Put("delta", delta);
-        return "data: " + root.ToJson() + "\n\n";
-    }
-
-    static string AnthropicInputJsonDelta(int index, string partial) {
-        JsonValue delta = JsonValue.NewObject();
-        delta.PutStr("type", "input_json_delta");
-        delta.PutStr("partial_json", partial);
-        JsonValue root = JsonValue.NewObject();
-        root.PutStr("type", "content_block_delta");
-        root.PutInt("index", index);
-        root.Put("delta", delta);
-        return "data: " + root.ToJson() + "\n\n";
-    }
-
-    static string AnthropicMessageDelta(string stopReason, int outputTokens) {
-        JsonValue delta = JsonValue.NewObject();
-        delta.PutStr("stop_reason", stopReason);
-        JsonValue usage = JsonValue.NewObject();
-        usage.PutInt("output_tokens", outputTokens);
-        JsonValue root = JsonValue.NewObject();
-        root.PutStr("type", "message_delta");
-        root.Put("delta", delta);
-        root.Put("usage", usage);
-        return "data: " + root.ToJson() + "\n\n";
-    }
-
-    static string AnthropicError(string message) {
-        JsonValue err = JsonValue.NewObject();
-        err.PutStr("type", "overloaded_error");
-        err.PutStr("message", message);
-        JsonValue root = JsonValue.NewObject();
-        root.PutStr("type", "error");
-        root.Put("error", err);
         return "data: " + root.ToJson() + "\n\n";
     }
 
@@ -426,88 +358,6 @@ class Prog {
             client.Close();
         }
 
-        // ---- 3. Anthropic：流式工具调用 + 用量拆两帧合并 ----
-        {
-            Prog.Reset();
-            Prog.Frames.Add(Prog.AnthropicMessageStart(25));
-            Prog.Frames.Add(Prog.AnthropicToolStart(0, "toolu_1", "查订单"));
-            Prog.Frames.Add(Prog.AnthropicInputJsonDelta(0, "{\"x\":"));
-            Prog.Frames.Add(Prog.AnthropicInputJsonDelta(0, "2}"));
-            Prog.Frames.Add(Prog.AnthropicMessageDelta("tool_use", 7));
-            Task.Spawn(Prog.Serve(Prog.PORT + 2));
-            if (!await Prog.WaitReady(5000)) {
-                Console.WriteLine("server3 not ready");
-                return 1;
-            }
-            AnthropicClient client = new AnthropicClient(Prog.Config(Prog.PORT + 2));
-            AiStreamResult res = await client.StreamWithTools(Prog.Messages(),
-                Prog.Tools(), 0.0, Prog.OnEvent);
-            if (res == null) {
-                Console.WriteLine("anthropic.null");
-                bad = bad + 1;
-            } else {
-                if (res.toolCalls.Count != 1) {
-                    Console.WriteLine("anthropic.calls=" + Convert.ToString(res.toolCalls.Count));
-                    bad = bad + 1;
-                } else {
-                    AiToolCall call = res.toolCalls[0];
-                    if (call.id != "toolu_1") {
-                        Console.WriteLine("anthropic.id=" + call.id);
-                        bad = bad + 1;
-                    }
-                    if (call.name != "查订单") {
-                        Console.WriteLine("anthropic.name=" + call.name);
-                        bad = bad + 1;
-                    }
-                    if (call.arguments != "{\"x\":2}") {
-                        Console.WriteLine("anthropic.args=" + call.arguments);
-                        bad = bad + 1;
-                    }
-                }
-                if (res.finishReason != "tool_use") {
-                    Console.WriteLine("anthropic.finish=" + res.finishReason);
-                    bad = bad + 1;
-                }
-                // 用量拆两帧发（输入 token 在 message_start，输出 token 在
-                // message_delta）→ **合并**，不能是覆盖。
-                if (res.usage.promptTokens != 25) {
-                    Console.WriteLine("anthropic.prompt=" + Convert.ToString(res.usage.promptTokens));
-                    bad = bad + 1;
-                }
-                if (res.usage.completionTokens != 7) {
-                    Console.WriteLine("anthropic.completion=" + Convert.ToString(res.usage.completionTokens));
-                    bad = bad + 1;
-                }
-                if (res.usage.estimated) { bad = bad + 1; }
-            }
-            // 请求形状：Anthropic 的工具声明形状 + 路径。
-            JsonValue body = JsonValue.Parse(Prog.ReqBody);
-            JsonValue streamFlag = body.Get("stream");
-            if (streamFlag == null || streamFlag.AsBool(false) == false) {
-                bad = bad + 1;
-            }
-            if (Prog.ReqPath != "/v1/messages") {
-                Console.WriteLine("anthropic.path=" + Prog.ReqPath);
-                bad = bad + 1;
-            }
-            JsonValue tools = body.Get("tools");
-            if (tools == null || tools.Count() != 1) {
-                bad = bad + 1;
-            } else {
-                JsonValue t0 = tools.At(0);
-                if (t0.Str("name", "") != "查订单") { bad = bad + 1; }
-                if (t0.Has("function")) { bad = bad + 1; }
-                if (t0.Get("input_schema") == null) { bad = bad + 1; }
-            }
-            Console.WriteLine("anthropic calls=" + Convert.ToString(
-                res == null ? 0 : res.toolCalls.Count)
-                + " args=" + (res == null || res.toolCalls.Count == 0
-                    ? "" : res.toolCalls[0].arguments)
-                + " usage=" + Convert.ToString(res == null ? 0 : res.usage.promptTokens)
-                + "/" + Convert.ToString(res == null ? 0 : res.usage.completionTokens));
-            client.Close();
-        }
-
         // ---- 4. 回调返回 false → 主动停止（不算失败） ----
         {
             Prog.Reset();
@@ -584,7 +434,6 @@ class Prog {
         {
             // 坏帧跳过，不让整条流断掉。
             if (AiStream.OpenAiEvents("{不是 JSON").Count != 0) { bad = bad + 1; }
-            if (AiStream.AnthropicEvents("{不是 JSON").Count != 0) { bad = bad + 1; }
             // OpenAI 帧的四种事件。
             List<AiStreamEvent> evs = AiStream.OpenAiEvents(
                 "{\"choices\":[{\"delta\":{\"content\":\"Hi\"},\"finish_reason\":\"stop\"}]}");
@@ -592,19 +441,6 @@ class Prog {
             else {
                 if (evs[0].kind != "delta" || evs[0].text != "Hi") { bad = bad + 1; }
                 if (evs[1].kind != "done" || evs[1].finishReason != "stop") { bad = bad + 1; }
-            }
-            // Anthropic 的文本增量。
-            List<AiStreamEvent> ae = AiStream.AnthropicEvents(
-                "{\"type\":\"content_block_delta\",\"index\":0,"
-                + "\"delta\":{\"type\":\"text_delta\",\"text\":\"你好\"}}");
-            if (ae.Count != 1 || ae[0].kind != "delta" || ae[0].text != "你好") {
-                bad = bad + 1;
-            }
-            // Anthropic 的错误帧。
-            List<AiStreamEvent> ee = AiStream.AnthropicEvents(
-                "{\"type\":\"error\",\"error\":{\"message\":\"overloaded\"}}");
-            if (ee.Count != 1 || ee[0].kind != "error" || ee[0].error != "overloaded") {
-                bad = bad + 1;
             }
             // 行分帧：半行跨次拼接 + 残留半行按完整的一行交出来。
             SseLineReader reader = new SseLineReader();

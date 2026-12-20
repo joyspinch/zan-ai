@@ -107,7 +107,7 @@ public class AiStream {
             if (e.kind == "delta" && e.text != null) { text.Append(e.text); }
             if (e.kind == "tool") { AiStream.ApplyTool(slots, e); }
             if (e.kind == "usage") {
-                // 增量合并输入/输出 token（Anthropic 分两帧下发）。
+                // 增量合并分帧下发的输入/输出 token。
                 if (e.inputTokens > 0) { res.usage.promptTokens = e.inputTokens; }
                 if (e.outputTokens > 0) { res.usage.completionTokens = e.outputTokens; }
                 long sum = (long)res.usage.promptTokens + (long)res.usage.completionTokens;
@@ -243,86 +243,6 @@ public class AiStream {
             AiStreamEvent e = new AiStreamEvent("done");
             e.finishReason = finish;
             events.Add(e);
-        }
-        return events;
-    }
-
-    public static List<AiStreamEvent> AnthropicEvents(string payload) {
-        List<AiStreamEvent> events = new List<AiStreamEvent>();
-        JsonDoc doc = AiStream.ParseObjectDoc(payload);
-        if (doc == null) { return events; }
-        string type = AiStream.JsonDocStr(doc, doc.root, "type", "");
-
-        if (type == "error") {
-            events.Add(AiStream.MakeErrorEvent(doc, doc.Get(doc.root, "error")));
-            return events;
-        }
-
-        if (type == "message_start") {
-            int message = doc.Get(doc.root, "message");
-            int usage = message < 0 ? -1 : doc.Get(message, "usage");
-            if (usage >= 0 && doc.KindAt(usage) == 5) {
-                AiStreamEvent e = new AiStreamEvent("usage");
-                e.inputTokens = AiStream.JsonDocInt(doc, usage, "input_tokens", 0);
-                events.Add(e);
-            }
-            return events;
-        }
-
-        if (type == "content_block_start") {
-            int index = AiStream.JsonDocInt(doc, doc.root, "index", 0);
-            int block = doc.Get(doc.root, "content_block");
-            if (block >= 0 && AiStream.JsonDocStr(doc, block, "type", "") == "tool_use") {
-                AiStreamEvent e = new AiStreamEvent("tool");
-                e.toolIndex = index;
-                e.toolId = AiStream.JsonDocStr(doc, block, "id", "");
-                e.toolName = AiStream.JsonDocStr(doc, block, "name", "");
-                events.Add(e);
-            }
-            return events;
-        }
-
-        if (type == "content_block_delta") {
-            int index = AiStream.JsonDocInt(doc, doc.root, "index", 0);
-            int delta = doc.Get(doc.root, "delta");
-            if (delta < 0) { return events; }
-            string deltaType = AiStream.JsonDocStr(doc, delta, "type", "");
-            if (deltaType == "text_delta") {
-                string piece = AiStream.JsonDocStr(doc, delta, "text", "");
-                if (piece.Length > 0) {
-                    AiStreamEvent e = new AiStreamEvent("delta");
-                    e.text = piece;
-                    events.Add(e);
-                }
-            } else if (deltaType == "input_json_delta") {
-                AiStreamEvent e = new AiStreamEvent("tool");
-                e.toolIndex = index;
-                e.args = AiStream.JsonDocStr(doc, delta, "partial_json", "");
-                events.Add(e);
-            }
-            return events;
-        }
-
-        if (type == "message_delta") {
-            int usage = doc.Get(doc.root, "usage");
-            if (usage >= 0 && doc.KindAt(usage) == 5) {
-                AiStreamEvent e = new AiStreamEvent("usage");
-                e.outputTokens = AiStream.JsonDocInt(doc, usage, "output_tokens", 0);
-                events.Add(e);
-            }
-            int delta = doc.Get(doc.root, "delta");
-            string stop = delta < 0 ? "" : AiStream.JsonDocStr(doc, delta, "stop_reason", "");
-            if (stop.Length > 0) {
-                AiStreamEvent e = new AiStreamEvent("done");
-                e.finishReason = stop;
-                events.Add(e);
-            }
-            return events;
-        }
-
-        if (type == "message_stop") {
-            events.Add(new AiStreamEvent("done"));
-            return events;
         }
         return events;
     }

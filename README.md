@@ -15,9 +15,7 @@ HNSW 向量索引、`Zan.Net` 的 `HttpClient`），但没有把它们串成"文
 - `Ai` — `AiClient`（统一 LLM 客户端：多厂商端点、流式/非流式、
   重试、超时预算、Token 计数与成本核算）
 - `Ai` — `IChat`（对话后端的**统一契约**：工具声明是实体、消息是
-  实体，线格式由各协议客户端自己渲染）+ `AnthropicClient`（Anthropic
-  Messages API：`/v1/messages`、`x-api-key`、内容块数组、`tool_use`/
-  `tool_result` 块）
+  实体，线格式由各协议客户端自己渲染）
 - `Ai` — `AiStream` / `AiStreamEvent` / `AiStreamResult`（流式的
   公共内核：SSE 收流、帧翻译、**工具调用的增量拼装**；事件是实体，种类
   在 `kind` 字段里）
@@ -396,54 +394,6 @@ await McpTools.RegisterAll(clientB, reg, "b_");
 变成一条**错误结果**——`isError` 为 true，内容是**远端给的具体原因**，
 不是泛化文案。模型看到原因能自己纠正。
 
-## Anthropic 协议：同一套工具循环，换个线格式
-
-OpenAI 兼容只是**一种**线格式。Anthropic 的 Messages API 差得不少——正文
-是内容块数组而不是字符串，工具调用是 `content` 里的 `tool_use` **块**，
-工具结果是 **user 消息**里的 `tool_result` **块**，系统提示是**顶层字段**，
-鉴权走 `x-api-key` 头。
-
-上层循环不该知道这些差别，所以抽了一层契约 `IChat`：
-
-```zan
-using Ai;
-
-AnthropicClient client = new AnthropicClient(
-    "https://api.anthropic.com", "sk-ant-...", "claude-sonnet-4-5");
-client.config.maxTokens = 4096;      // Anthropic 的 max_tokens 是必填
-
-ToolRegistry reg = new ToolRegistry();
-reg.RegisterSync(orderTool, QueryOrder);
-
-ToolAgent agent = new ToolAgent(client, reg);   // ← 同一个循环
-List<AiMessage> history = await agent.Run(questions);
-```
-
-`AiClient` 与 `AnthropicClient` 都实现 `IChat`，所以 `ToolAgent` 一行不用
-改就能换协议。契约里传的是**实体**（`AiMessage` / `AiTool`）——**线格式由
-各自的客户端渲染**：
-
-| | OpenAI 兼容 | Anthropic |
-|---|---|---|
-| 路径 | `/chat/completions` | `/v1/messages` |
-| 鉴权 | `Authorization: Bearer` | `x-api-key` |
-| 系统提示 | `messages` 里一条 `role:system` | **顶层 `system` 字段** |
-| 正文 | `content` 是字符串 | `content` 是**内容块数组** |
-| 工具声明 | `{"type":"function","function":{...}}` | `{"name":...,"input_schema":{...}}` |
-| 工具调用 | `tool_calls[]` | `content` 里的 `tool_use` 块 |
-| 工具结果 | `role:tool` 消息 | **user 消息**里的 `tool_result` 块 |
-| 停止原因 | `finish_reason` | `stop_reason`（值是 `tool_use`） |
-| 用量 | `prompt_tokens`/`completion_tokens` | `input_tokens`/`output_tokens` |
-
-**一个必须做对的细节：连续的工具结果要合并成一条 user 消息。**
-Anthropic 要求 user 与 assistant 交替，而 OpenAI 的工具结果是一条独立
-消息（`role:tool`）。一轮里调了三个工具就有三条连续的工具结果——照搬会
-变成三条连续的 user 消息，第二条的 `tool_result` 就找不到对应的
-`tool_use`（400）。所以 `AnthropicClient.MessagesJson` 把**连续的工具
-结果消息合并成一条 user 消息**（多个 `tool_result` 块）。
-
-**API 变动**：`AiClient.CompleteWithTools` 现在收 `List<AiTool>`（实体），
-原来收线格式 JSON 串的那一版改名叫 `CompleteWithToolsJson`（行为不变）。
 
 ## 流式：真流式 + 流式工具调用
 
@@ -468,17 +418,14 @@ AiStreamResult r = await client.StreamWithTools(messages, tools, 0.0, OnEvent);
 // r.error     —— 失败原因（空串 = 没失败）
 ```
 
-`AnthropicClient.StreamWithTools` 同一套签名（`IChat` 契约里的方法）。
-
+`
 ### 工具参数是**分片**到达的
 
 服务方不会一次把工具参数发完，而是拆成几段 JSON 文本增量发。OpenAI 兼容
-协议靠 `tool_calls[].index` 归位，Anthropic 靠内容块的 `index` 归位。
-**靠到达顺序拼是错的**——服务方完全可能先发第 2 个工具的参数片段，再发第 1
+协议靠 `tool_calls[].index` 归位，**靠到达顺序拼是错的**——服务方完全可能先发第 2 个工具的参数片段，再发第 1
 个的。所以本包按序号归位，最后按序号排序输出。
 
-| | OpenAI 兼容 | Anthropic |
-|---|---|---|
+| | OpenAI 兼容 | |---|---|---|
 | 工具调用增量 | `delta.tool_calls[].function.arguments` | `content_block_delta` 的 `input_json_delta.partial_json` |
 | 归位键 | `tool_calls[].index` | 内容块的 `index` |
 | 名字与 id | 第一段带 `id` / `function.name` | `content_block_start` 的 `tool_use` 块带 |
@@ -590,14 +537,11 @@ AiStreamResult r = await client.StreamWithTools(messages, tools, 0.0, OnEvent);
   内置落盘/多端同步——`ToJson`/`FromJson` 给了钩子，存哪儿调用方自己
   定（那会绑死部署形态）。
 - 工具调用只接 **OpenAI 兼容的 tool-calling 协议**（`tools` 声明 +
-  `tool_calls` 响应）与 **Anthropic Messages API**（`tool_use`/`tool_result`
-  块）；不做各厂商的私有函数调用协议（Gemini 的 `functionDeclarations` 等）。
+  `tool_calls` 响应）与 **  块）；不做各厂商的私有函数调用协议（Gemini 的 `functionDeclarations` 等）。
   远端 MCP 工具可以接进来（`McpTools.RegisterAll`），但 MCP 自己的协议
   已内置于本包 `Ai.Mcp` 命名空间。
-- **Anthropic 侧也有流式**（`AnthropicClient.StreamWithTools`）：Anthropic 的
-  SSE 事件（`content_block_start` / `content_block_delta` / `message_delta`）
-  与 OpenAI 兼容那套帧格式不同，翻译在 `AiStream.AnthropicEvents` 里，
-  工具参数按内容块的 `index` 归位。
+- **  SSE 事件（`content_block_start` / `content_block_delta` / `message_delta`）
+  与 OpenAI 兼容那套帧格式不同，翻译在 `AiStream.  工具参数按内容块的 `index` 归位。
 - 工具返回值是**纯文本**（不传结构化 JSON 给模型）——省一次解析，但
   模型要用结构化结果时得自己从文本里读。
 - 工具是**同步或异步的单个委托**——不支持"需要确认才执行"这类多步
