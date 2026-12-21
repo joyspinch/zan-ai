@@ -3,7 +3,7 @@ namespace_root = "Zan.Ai"
 version = "1.0.0"
 description = "Official full-stack AI runtime, LLM clients, RAG vector pipelines, MCP protocol client, and knowledge indexing for Zan"
 author = "Zan Team"
-license = "MIT"
+license = "LicenseRef-Zan-MIT-Custom"
 capabilities = ["File", "Net"]
 
 [dependencies]
