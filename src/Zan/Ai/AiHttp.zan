@@ -32,10 +32,9 @@ internal class AiHttp : IDisposable {
     public void Close() {
         List<HttpClient> toClose = new List<HttpClient>();
         lock (this.cacheLock) {
-            List<string> keys = this.clients.Keys;
-            for (int i = 0; i < keys.Count; i = i + 1) {
-                HttpClient c = this.clients[keys[i]];
-                if (c != null) { toClose.Add(c); }
+            foreach (string ck in this.clients) {
+                HttpClient c = null;
+                if (this.clients.TryGetValue(ck, out c) && c != null) { toClose.Add(c); }
             }
             this.clients.Clear();
             this.keyOrder.Clear();
