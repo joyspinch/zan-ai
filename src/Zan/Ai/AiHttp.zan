@@ -196,3 +196,13 @@ internal class AiHttp : IDisposable {
         return detail;
     }
 }
+
+internal class AiPostResult {
+    public string body;
+    public string error;
+
+    public AiPostResult(string body, string error) {
+        this.body = body;
+        this.error = error;
+    }
+}
