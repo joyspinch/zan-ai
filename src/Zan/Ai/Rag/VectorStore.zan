@@ -101,7 +101,10 @@ public class VectorStore {
 
     // 全部 id（升序）。
     public List<int> Ids() {
-        List<int> ids = this.texts.Keys;
+        List<int> ids = new List<int>(this.texts.Count);
+        foreach (int id in this.texts) {
+            ids.Add(id);
+        }
         ids.Sort();
         return ids;
     }

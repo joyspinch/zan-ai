@@ -343,8 +343,10 @@ public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
                     h.vectorDistance = ZanDbProtocol.Member(hit, "distance").AsDouble(0.0);
                 }
             }
-            List<int> ids = acc.Keys;
-            for (int i = 0; i < ids.Count; i = i + 1) { outp.Add(acc[ids[i]]); }
+            foreach (int id in acc) {
+                RetrieverHit h = null;
+                if (acc.TryGetValue(id, out h) && h != null) { outp.Add(h); }
+            }
             // 自己算 RRF（1/(k+rank)，k=60）——远端协议的 `search_hybrid`
             // 会算融合分数，但它**不返回两路的原始排名**，要原始数据就
             // 分两路查自己合。公式与另两个后端一致。

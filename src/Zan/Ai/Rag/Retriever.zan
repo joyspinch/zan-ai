@@ -129,9 +129,11 @@ public class Retriever : IRetriever {
         }
 
         // --- 取出并排序 ---
-        List<RetrieverHit> all = new List<RetrieverHit>();
-        List<int> keys = acc.Keys;
-        for (int i = 0; i < keys.Count; i = i + 1) { all.Add(acc[keys[i]]); }
+        List<RetrieverHit> all = new List<RetrieverHit>(acc.Count);
+        foreach (int id in acc) {
+            RetrieverHit h = null;
+            if (acc.TryGetValue(id, out h) && h != null) { all.Add(h); }
+        }
         RetrieverHit.SortByScore(all);
         int limit = k < all.Count ? k : all.Count;
         for (int i = 0; i < limit; i = i + 1) {

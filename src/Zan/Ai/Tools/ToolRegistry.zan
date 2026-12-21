@@ -55,10 +55,12 @@ public class ToolRegistry {
     public int MaxCalls() { return this.maxCalls; }
 
     public List<AiTool> Declarations() {
-        List<AiTool> outp = new List<AiTool>();
-        List<string> keys = this.tools.Keys;
-        for (int i = 0; i < keys.Count; i = i + 1) {
-            outp.Add(this.tools[keys[i]].tool);
+        List<AiTool> outp = new List<AiTool>(this.tools.Count);
+        foreach (string k in this.tools) {
+            AiToolImpl impl = null;
+            if (this.tools.TryGetValue(k, out impl) && impl != null) {
+                outp.Add(impl.tool);
+            }
         }
         return outp;
     }
