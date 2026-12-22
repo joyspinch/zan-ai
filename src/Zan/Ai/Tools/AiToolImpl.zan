@@ -4,7 +4,7 @@ using Zan.Json;
 
 namespace Zan.Ai;
 
-public class AiToolImpl {
+internal class AiToolImpl {
     public AiTool tool;
     public AiToolFn fn;
     public AiToolSyncFn syncFn;

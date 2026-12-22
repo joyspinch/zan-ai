@@ -21,7 +21,7 @@ namespace Zan.Ai;
 // 远端工具失败时回一条 "error: ..." 文本。模型看到错误能自己纠正；
 // 异常会把整个工具循环打断（与 `ToolRegistry` 的失败语义一致：工具
 // 失败不是对话失败）。
-public class McpToolBinding {
+internal class McpToolBinding {
     // 远端 MCP 客户端。
     private McpClient client;
 
