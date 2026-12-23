@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Zan.Json;
+using Zan.Ai;
 
-namespace Zan.Ai;
+namespace Zan.Ai.Tools;
 
 internal class AiToolImpl {
     public AiTool tool;

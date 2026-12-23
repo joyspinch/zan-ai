@@ -2,8 +2,9 @@ using System;
 using System.Collections.Generic;
 using Zan.Json;
 using Zan.Ai.Mcp;
+using Zan.Ai;
 
-namespace Zan.Ai;
+namespace Zan.Ai.Tools;
 
 // 一个远端 MCP 工具在本地 `ToolRegistry` 里的**绑定**。
 //

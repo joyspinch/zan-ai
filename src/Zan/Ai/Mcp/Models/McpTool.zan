@@ -1,5 +1,6 @@
 using System;
 using Zan.Json;
+using Zan.Ai.Tools;
 
 namespace Zan.Ai.Mcp;
 

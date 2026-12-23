@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Zan.Json;
+using Zan.Ai.Tools;
 
 namespace Zan.Ai;
 
