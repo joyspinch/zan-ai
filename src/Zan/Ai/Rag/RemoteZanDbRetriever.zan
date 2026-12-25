@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using Zan.Data.ZanDb;
-using Zan.Data.ZanDb.Server;
+using Zan.Cube;
+using Zan.Cube.Server;
 using Zan.Json;
 
 using Zan.Ai;
