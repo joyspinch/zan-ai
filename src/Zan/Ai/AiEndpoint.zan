@@ -8,9 +8,9 @@ namespace Zan.Ai;
 // 白名单是 Web 框架的出网策略（`AiEndpointPolicy`），本包是通用库，
 // 由调用方自己决定允许连哪里。本包只做**解析**与**本地端点识别**。
 public class AiEndpoint {
-    public string host;
+    public string host = "";
     public int port;
-    public string path;
+    public string path = "";
     public bool tls;
 
     public string Host() { return this.host; }
@@ -98,7 +98,7 @@ public class AiEndpoint {
     //
     // 失败的情形：没有 scheme、host 为空、含空白/控制字符/fragment(#)/
     // 反斜杠(\)/userinfo(@)。非法端口回落到默认端口（443/80）。
-    public static AiEndpoint Parse(string url) {
+    public static AiEndpoint? Parse(string url) {
         if (url == null) { return null; }
         int len = url.Length;
         if (len < 8 || len > AiEndpoint.MaxUrlLength) { return null; }

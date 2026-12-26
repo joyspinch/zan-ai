@@ -37,7 +37,7 @@ public class ToolAgent {
         int maxCalls = this.registry.MaxCalls();
         int used = 0;
         while (true) {
-            AiToolTurn turn = await this.client.CompleteWithTools(history, tools, this.temperature);
+            AiToolTurn? turn = await this.client.CompleteWithTools(history, tools, this.temperature);
             if (turn == null) {
                 this.lastError = "调用 AI 服务失败：" + this.client.LastError();
                 return null;

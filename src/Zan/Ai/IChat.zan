@@ -7,11 +7,11 @@ namespace Zan.Ai;
 // 非流式失败返回 null（原因在 LastError()），不使用异常传递业务失败。
 public interface IChat {
     // 多轮补全（复制初始 messages，不修改调用方列表）；失败返回 null。
-    async string CompleteMessages(List<AiMessage> messages, double temperature,
+    async string? CompleteMessages(List<AiMessage> messages, double temperature,
     string stop);
 
     // 带工具声明的补全，返回单轮结果（AiToolTurn）；失败返回 null。
-    async AiToolTurn CompleteWithTools(List<AiMessage> messages, List<AiTool> tools,
+    async AiToolTurn? CompleteWithTools(List<AiMessage> messages, List<AiTool> tools,
     double temperature);
 
     // 流式补全（带工具）：逐事件推给 onEvent；回调返回 false 主动中止（不算失败）。

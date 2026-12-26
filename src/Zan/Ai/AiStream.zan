@@ -20,7 +20,7 @@ public class AiStream {
         string reqPath = path == null ? "" : path;
         string reqBody = body == null ? "" : body;
         SseSink sink = SseSink.ToMemory();
-        AiSseProducer producer = null;
+        AiSseProducer? producer = null;
 
         StringBuilder text = new StringBuilder();
         List<AiToolSlot> slots = new List<AiToolSlot>();
@@ -124,15 +124,15 @@ public class AiStream {
     }
 
     static void ApplyTool(List<AiToolSlot> slots, AiStreamEvent e) {
-        AiToolSlot slot = null;
+        AiToolSlot? found = null;
         for (int i = 0; i < slots.Count; i = i + 1) {
             if (slots[i].index == e.toolIndex) {
-                slot = slots[i];
+                found = slots[i];
                 break;
             }
         }
-        if (slot == null) {
-            slot = new AiToolSlot(e.toolIndex);
+        AiToolSlot slot = found != null ? found : new AiToolSlot(e.toolIndex);
+        if (found == null) {
             slots.Add(slot);
         }
         if (e.toolId.Length > 0) { slot.id = e.toolId; }
@@ -167,8 +167,8 @@ public class AiStream {
         return doc.IntAt(doc.Get(at, key), dflt);
     }
 
-    private static JsonDoc ParseObjectDoc(string payload) {
-        JsonDoc doc = null;
+    private static JsonDoc? ParseObjectDoc(string payload) {
+        JsonDoc? doc = null;
         try {
             doc = JsonDoc.Parse(payload);
         } catch (Exception e) {
@@ -187,7 +187,7 @@ public class AiStream {
 
     public static List<AiStreamEvent> OpenAiEvents(string payload) {
         List<AiStreamEvent> events = new List<AiStreamEvent>();
-        JsonDoc doc = AiStream.ParseObjectDoc(payload);
+        JsonDoc? doc = AiStream.ParseObjectDoc(payload);
         if (doc == null) { return events; }
 
         int frameError = doc.Get(doc.root, "error");

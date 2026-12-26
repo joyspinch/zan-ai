@@ -33,8 +33,10 @@ internal class AiHttp : IDisposable {
         List<HttpClient> toClose = new List<HttpClient>();
         lock (this.cacheLock) {
             foreach (string ck in this.clients) {
-                HttpClient c = null;
-                if (this.clients.TryGetValue(ck, out c) && c != null) { toClose.Add(c); }
+                if (this.clients.ContainsKey(ck)) {
+                    HttpClient c = this.clients[ck];
+                    if (c != null) { toClose.Add(c); }
+                }
             }
             this.clients.Clear();
             this.keyOrder.Clear();
@@ -51,10 +53,9 @@ internal class AiHttp : IDisposable {
     public void Dispose() { this.Close(); }
 
     // 从缓存取连接；没有返回 null。
-    public HttpClient CacheGet(string key) {
+    public HttpClient? CacheGet(string key) {
         lock (this.cacheLock) {
-            HttpClient http = null;
-            if (this.clients.TryGetValue(key, out http)) { return http; }
+            if (this.clients.ContainsKey(key)) { return this.clients[key]; }
             return null;
         }
     }
@@ -78,29 +79,34 @@ internal class AiHttp : IDisposable {
     // 连接入缓存（客户端在设置完鉴权/策略头之后调用）；若并发竞争已有同键条目，
     // 返回已有实例并立即在锁外关闭未发布副本；超容量上限时淘汰最早条目（延迟至 Close 安全关闭）。
     public HttpClient CacheGetOrPut(string key, HttpClient candidate) {
-        HttpClient toCloseNow = null;
-        List<HttpClient> retiredToClose = null;
+        HttpClient? toCloseNow = null;
+        List<HttpClient>? retiredToClose = null;
         HttpClient winner = candidate;
         lock (this.cacheLock) {
-            HttpClient existing = null;
-            if (this.clients.TryGetValue(key, out existing) && existing != null) {
-                winner = existing;
-                if (candidate != null && candidate != existing) {
-                    toCloseNow = candidate;
+            if (this.clients.ContainsKey(key)) {
+                HttpClient existing = this.clients[key];
+                if (existing != null) {
+                    winner = existing;
+                    if (candidate != null && candidate != existing) {
+                        toCloseNow = candidate;
+                    }
+                } else {
+                    this.clients[key] = candidate;
                 }
             } else {
                 while (this.clients.Count >= AiHttp.MaxCachedClients && this.keyOrder.Count() > 0) {
                     string oldest = this.keyOrder.Dequeue();
-                    HttpClient oldClient = null;
-                    if (this.clients.TryGetValue(oldest, out oldClient)) {
+                    if (this.clients.ContainsKey(oldest)) {
+                        HttpClient oldClient = this.clients[oldest];
                         this.clients.Remove(oldest);
                         if (oldClient != null) {
                             this.retired.Enqueue(oldClient);
                             while (this.retired.Count() > AiHttp.MaxRetiredGrace) {
                                 HttpClient drop = this.retired.Dequeue();
                                 if (drop != null) {
-                                    if (retiredToClose == null) { retiredToClose = new List<HttpClient>(); }
-                                    retiredToClose.Add(drop);
+                                    List<HttpClient> dropList = retiredToClose != null ? retiredToClose : new List<HttpClient>();
+                                    retiredToClose = dropList;
+                                    dropList.Add(drop);
                                 }
                             }
                         }
@@ -180,7 +186,7 @@ internal class AiHttp : IDisposable {
     public static string HttpErrorMessage(int status, string body, string scope) {
         string detail = "";
         if (body != null && body.Length > 0) {
-            JsonDoc doc = null;
+            JsonDoc? doc = null;
             try {
                 doc = JsonDoc.Parse(body);
             } catch (Exception e) {
@@ -198,10 +204,10 @@ internal class AiHttp : IDisposable {
 }
 
 internal class AiPostResult {
-    public string body;
-    public string error;
+    public string? body;
+    public string? error;
 
-    public AiPostResult(string body, string error) {
+    public AiPostResult(string? body, string? error) {
         this.body = body;
         this.error = error;
     }

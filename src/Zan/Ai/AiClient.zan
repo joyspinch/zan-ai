@@ -75,7 +75,7 @@ public class AiClient : IDisposable, IChat {
     // 失败返回 null（错误原因在 LastError 里）——调用方要么检查 null，
     // 要么读 LastError 看原因。不用异常：网络失败是常态（超时、
     // 断网、服务端 5xx），用返回值比抛异常顺手。
-    public async string Complete(string systemPrompt, string userPrompt) {
+    public async string? Complete(string systemPrompt, string userPrompt) {
         List<AiMessage> msgs = new List<AiMessage>();
         if (systemPrompt != null && systemPrompt.Length > 0) {
             msgs.Add(AiMessage.System(systemPrompt));
@@ -88,10 +88,10 @@ public class AiClient : IDisposable, IChat {
     //
     // temperature < 0 表示用服务端的默认值（不传该字段）。
     // stop 非空时作为停止序列（服务端支持才有效果）。
-    public async string CompleteMessages(List<AiMessage> messages, double temperature,
+    public async string? CompleteMessages(List<AiMessage> messages, double temperature,
     string stop) {
         this.lastError = "";
-        AiEndpoint ep = AiEndpoint.Parse(this.config.baseUrl);
+        AiEndpoint? ep = AiEndpoint.Parse(this.config.baseUrl);
         if (ep == null) {
             this.lastError = "服务地址不合法: " + this.config.baseUrl;
             return null;
@@ -114,9 +114,9 @@ public class AiClient : IDisposable, IChat {
         AiClient.WriteMessagesJson(w, messages);
         w.WriteEndObject();
 
-        string raw = await this.PostJson(ep, "/chat/completions", w.ToJson());
+        string? raw = await this.PostJson(ep, "/chat/completions", w.ToJson());
         if (raw == null) { return null; }
-        JsonDoc doc = null;
+        JsonDoc? doc = null;
         try {
             doc = JsonDoc.Parse(raw);
         } catch (Exception e) {
@@ -159,10 +159,10 @@ public class AiClient : IDisposable, IChat {
     // 兼容的线格式（`{"type":"function","function":{...}}`）。
     //
     // 返回 null 表示调用失败（原因在 lastError）。
-    public async AiToolTurn CompleteWithTools(List<AiMessage> messages,
+    public async AiToolTurn? CompleteWithTools(List<AiMessage> messages,
     List<AiTool> tools, double temperature) {
         this.lastError = "";
-        AiEndpoint ep = AiEndpoint.Parse(this.config.baseUrl);
+        AiEndpoint? ep = AiEndpoint.Parse(this.config.baseUrl);
         if (ep == null) {
             this.lastError = "服务地址不合法: " + this.config.baseUrl;
             return null;
@@ -187,9 +187,9 @@ public class AiClient : IDisposable, IChat {
         }
         w.WriteEndObject();
 
-        string raw = await this.PostJson(ep, "/chat/completions", w.ToJson());
+        string? raw = await this.PostJson(ep, "/chat/completions", w.ToJson());
         if (raw == null) { return null; }
-        AiToolTurn turn = AiClient.ParseToolTurn(raw);
+        AiToolTurn? turn = AiClient.ParseToolTurn(raw);
         if (turn == null) {
             this.lastError = "AI 服务返回的内容无法解析";
             return null;
@@ -207,10 +207,10 @@ public class AiClient : IDisposable, IChat {
     // toolsJson 是工具声明的 JSON 数组；为空串表示不带工具。
     //
     // 返回 null 表示调用失败（原因在 lastError）。
-    public async AiToolTurn CompleteWithToolsJson(List<AiMessage> messages,
+    public async AiToolTurn? CompleteWithToolsJson(List<AiMessage> messages,
             string toolsJson, double temperature) {
         this.lastError = "";
-        AiEndpoint ep = AiEndpoint.Parse(this.config.baseUrl);
+        AiEndpoint? ep = AiEndpoint.Parse(this.config.baseUrl);
         if (ep == null) {
             this.lastError = "服务地址不合法: " + this.config.baseUrl;
             return null;
@@ -234,9 +234,9 @@ public class AiClient : IDisposable, IChat {
         }
         w.WriteEndObject();
 
-        string raw = await this.PostJson(ep, "/chat/completions", w.ToJson());
+        string? raw = await this.PostJson(ep, "/chat/completions", w.ToJson());
         if (raw == null) { return null; }
-        AiToolTurn turn = AiClient.ParseToolTurn(raw);
+        AiToolTurn? turn = AiClient.ParseToolTurn(raw);
         if (turn == null) {
             string detail = AiClient.LastParseError();
             this.lastError = detail.Length > 0 ? ("AI 服务返回的内容无法解析: " + detail) : "AI 服务返回的内容无法解析";
@@ -251,7 +251,7 @@ public class AiClient : IDisposable, IChat {
 
     // 解析带工具的响应文本（公开是为了能单独测——归位、错误提取全在这里）。
     // 坏 JSON → 返回 null，具体解析原因记录在 LastParseError()。
-    public static AiToolTurn ParseToolTurn(string raw) {
+    public static AiToolTurn? ParseToolTurn(string raw) {
         AiClient.lastParseError = "";
         if (raw == null || raw.Length == 0) {
             AiClient.lastParseError = "empty response";
@@ -306,7 +306,7 @@ public class AiClient : IDisposable, IChat {
 
     // 补全并返回用量（成本核算用）。
     public async AiUsage CompleteWithUsage(string systemPrompt, string userPrompt) {
-        string r = await this.Complete(systemPrompt, userPrompt);
+        string? r = await this.Complete(systemPrompt, userPrompt);
         if (r == null) { return new AiUsage(); }
         return this.lastUsage;
     }
@@ -326,10 +326,10 @@ public class AiClient : IDisposable, IChat {
     //
     // 返回完整文本（把所有增量拼起来）。失败返回 null，原因在
     // lastError。
-    public async string Stream(List<AiMessage> messages, double temperature,
+    public async string? Stream(List<AiMessage> messages, double temperature,
     AiDeltaFn onDelta) {
         this.lastError = "";
-        AiEndpoint ep = AiEndpoint.Parse(this.config.baseUrl);
+        AiEndpoint? ep = AiEndpoint.Parse(this.config.baseUrl);
         if (ep == null) {
             this.lastError = "服务地址不合法: " + this.config.baseUrl;
             return null;
@@ -361,7 +361,7 @@ public class AiClient : IDisposable, IChat {
         // 传输与消费分离：producer 把字节推进 sink（内存缓冲 + 事件门），
         // consumer 用 TakeCo 真挂起地等数据——有数据才醒，不靠轮询。
         SseSink sink = SseSink.ToMemory();
-        AiSseProducer producer = null;
+        AiSseProducer? producer = null;
 
         StringBuilder sb = new StringBuilder();
         // 半行缓冲：一次到达的字节可能把一行切成两半，跨次拼接。
@@ -370,8 +370,8 @@ public class AiClient : IDisposable, IChat {
         // 流内错误帧（provider 在 SSE 数据里报错）。它**不是**调用方
         // 叫停，所以不能被"主动停止不算失败"那条规则吞掉。
         bool failed = false;
-        string resultText = null;
-        Exception caught = null;
+        string? resultText = null;
+        Exception? caught = null;
         try {
             producer = AiSseProducer.Start(http, ep.Path() + "/chat/completions",
                 payload, sink);
@@ -474,7 +474,7 @@ public class AiClient : IDisposable, IChat {
     public async AiStreamResult StreamWithTools(List<AiMessage> messages,
     List<AiTool> tools, double temperature, AiStreamFn onEvent) {
         this.lastError = "";
-        AiEndpoint ep = AiEndpoint.Parse(this.config.baseUrl);
+        AiEndpoint? ep = AiEndpoint.Parse(this.config.baseUrl);
         if (ep == null) {
             this.lastError = "服务地址不合法: " + this.config.baseUrl;
             return AiStreamResult.Failure(this.lastError);
@@ -528,7 +528,7 @@ public class AiClient : IDisposable, IChat {
         if (!line.StartsWith("data:")) { return 1; }
         string payload = line.Substring(5).Trim();
         if (payload == "[DONE]") { return 1; }
-        JsonDoc doc = null;
+        JsonDoc? doc = null;
         try {
             doc = JsonDoc.Parse(payload);
         } catch (Exception e) {
@@ -571,9 +571,9 @@ public class AiClient : IDisposable, IChat {
     // 不让传输层回落到 64MiB 的默认值。
     private HttpClient StreamClient(AiEndpoint ep) {
         string key = ep.Canonical() + "|sse";
-        HttpClient http = this.http.CacheGet(key);
-        if (http != null) { return http; }
-        http = this.http.CreateClient(ep);
+        HttpClient? cached = this.http.CacheGet(key);
+        if (cached != null) { return cached; }
+        HttpClient http = this.http.CreateClient(ep);
         ExternalCallPolicy p = AiHttp.BuildPolicy(this.config, ep)
             .IdleTimeout(this.config.readTimeoutMs)
             .NoTotalTimeout()
@@ -596,10 +596,11 @@ public class AiClient : IDisposable, IChat {
     // public 是因为 `Embeddings` 也用它（同一套出网预算与重试策略
     // 不该写两遍）。包内调用不会绕过 lastError 的约定。
     // 重试骨架与错误文案在 `AiHttp.Post`（B-ID167② 提炼）。
-    public async string PostJson(AiEndpoint ep, string path, string payload) {
+    public async string? PostJson(AiEndpoint ep, string path, string payload) {
         AiPostResult result = await this.http.Post(this.config, payload, "AI",
             () => this.Client(ep), () => ep.Path() + path);
-        if (result.error != null) { this.lastError = result.error; }
+        string? err = result.error;
+        if (err != null) { this.lastError = err; }
         return result.body;
     }
 
@@ -609,9 +610,9 @@ public class AiClient : IDisposable, IChat {
     // （池是按 host/port 建的）。缓存本体在 `AiHttp`，这里只留本协议
     // 的鉴权头。
     private HttpClient Client(AiEndpoint ep) {
-        HttpClient http = this.http.CacheGet(ep.Canonical());
-        if (http != null) { return http; }
-        http = this.http.CreateClient(ep);
+        HttpClient? cached = this.http.CacheGet(ep.Canonical());
+        if (cached != null) { return cached; }
+        HttpClient http = this.http.CreateClient(ep);
         http.SetCallPolicy(AiHttp.BuildPolicy(this.config, ep));
         http.SetHeader("Content-Type", "application/json");
         http.SetHeader("Accept", "application/json");

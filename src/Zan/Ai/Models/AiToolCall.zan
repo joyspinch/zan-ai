@@ -29,7 +29,7 @@ public class AiToolCall {
 
     // 解析参数为键值字典。
     // 坏 JSON → 返回 null。不抛异常。
-    public Dictionary<string, string> ParseArgs() {
+    public Dictionary<string, string>? ParseArgs() {
         if (this.arguments == null || this.arguments.Length == 0) {
             return new Dictionary<string, string>();
         }

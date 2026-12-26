@@ -67,7 +67,7 @@ public class ApiReranker : IReranker {
             this.lastError = "查询为空";
             return null;
         }
-        AiEndpoint ep = AiEndpoint.Parse(this.client.config.baseUrl);
+        AiEndpoint? ep = AiEndpoint.Parse(this.client.config.baseUrl);
         if (ep == null) {
             this.lastError = "服务地址不合法: " + this.client.config.baseUrl;
             return null;
@@ -99,7 +99,7 @@ public class ApiReranker : IReranker {
             w.WriteProperty("return_documents", false);
             w.WriteEndObject();
 
-            string raw = await this.client.PostJson(ep, "/rerank", w.ToJson());
+            string? raw = await this.client.PostJson(ep, "/rerank", w.ToJson());
             if (raw == null) {
                 this.lastError = "重排服务调用失败：" + this.client.lastError;
                 return null;

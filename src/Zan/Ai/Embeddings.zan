@@ -13,7 +13,7 @@ public class Embeddings {
         if (texts == null || texts.Count == 0) {
             return new AiEmbedding(new List<List<double>>(), 0, new AiUsage());
         }
-        AiEndpoint ep = AiEndpoint.Parse(client.config.baseUrl);
+        AiEndpoint? ep = AiEndpoint.Parse(client.config.baseUrl);
         if (ep == null) {
             client.lastError = "服务地址不合法: " + client.config.baseUrl;
             return null;
@@ -35,7 +35,7 @@ public class Embeddings {
         w.WriteEndArray();
         w.WriteEndObject();
 
-        string raw = await client.PostJson(ep, "/embeddings", w.ToJson());
+        string? raw = await client.PostJson(ep, "/embeddings", w.ToJson());
         if (raw == null) { return null; }
         return Embeddings.ParseResponse(client, raw, texts.Count, normalize);
     }

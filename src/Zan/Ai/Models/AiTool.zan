@@ -16,7 +16,7 @@ public class AiTool {
     public string parametersJson;
 
     // 参数字典结构（可选）。
-    public Dictionary<string, string> parameters;
+    public Dictionary<string, string>? parameters;
 
     public AiTool() {
         this.name = "";
@@ -39,7 +39,7 @@ public class AiTool {
         this.parameters = null;
     }
 
-    public AiTool(string name, string description, Dictionary<string, string> parameters) {
+    public AiTool(string name, string description, Dictionary<string, string>? parameters) {
         this.name = name == null ? "" : name;
         this.description = description == null ? "" : description;
         this.parameters = parameters;
@@ -55,10 +55,11 @@ public class AiTool {
         w.WriteProperty("name", this.name);
         w.WriteProperty("description", this.description);
         w.WritePropertyName("parameters");
+        Dictionary<string, string>? p = this.parameters;
         if (this.parametersJson != null && this.parametersJson.Length > 0) {
             w.WriteRaw(this.parametersJson);
-        } else if (this.parameters != null) {
-            w.WriteRaw(Json.Serialize(this.parameters));
+        } else if (p != null) {
+            w.WriteRaw(Json.Serialize(p));
         } else {
             w.WriteStartObject();
             w.WriteProperty("type", "object");

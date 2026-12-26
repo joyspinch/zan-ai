@@ -57,7 +57,7 @@ public class Chunking {
     private static int EstimateCostRange(string text, int lo, int hi) {
         int sum = 0;
         int i = lo;
-        int[] fallback = null;
+        int[]? fallback = null;
         while (i < hi) {
             int b0 = text[i] & 255;
             if (b0 < 128) {
@@ -109,9 +109,10 @@ public class Chunking {
                     }
                 }
             }
-            if (fallback == null) { fallback = new int[1]; }
-            int used = Encoding.DecodeCodePoint(text, i, fallback);
-            int fcp = fallback[0];
+            int[] fb = fallback != null ? fallback : new int[1];
+            fallback = fb;
+            int used = Encoding.DecodeCodePoint(text, i, fb);
+            int fcp = fb[0];
             if (fcp < 128) { sum = sum + 1; }
             else if (Chunking.IsCjk(fcp)) { sum = sum + 4; }
             else { sum = sum + 2; }
@@ -321,7 +322,7 @@ public class Chunking {
 
         int lo = 0;
         int index = 0;
-        int[] fallback = null;
+        int[]? fallback = null;
         while (lo < len) {
             // 单遍推进窗口：同时累计 4x 成本与非空白标记，避免二次解码。
             int usedCost = 0;
@@ -357,9 +358,10 @@ public class Chunking {
                     }
                 }
                 if (step == 0) {
-                    if (fallback == null) { fallback = new int[1]; }
-                    int u = Encoding.DecodeCodePoint(text, i, fallback);
-                    int fcp = fallback[0];
+                    int[] fb = fallback != null ? fallback : new int[1];
+                    fallback = fb;
+                    int u = Encoding.DecodeCodePoint(text, i, fb);
+                    int fcp = fb[0];
                     w = fcp < 128 ? 1 : (Chunking.IsCjk(fcp) ? 4 : 2);
                     step = u > 0 ? u : 1;
                 }
@@ -408,8 +410,9 @@ public class Chunking {
                         }
                     }
                     if (pw == 0) {
-                        if (fallback == null) { fallback = new int[1]; }
-                        pw = Chunking.TokenCost(text, prev, fallback);
+                        int[] fb = fallback != null ? fallback : new int[1];
+                        fallback = fb;
+                        pw = Chunking.TokenCost(text, prev, fb);
                     }
                     if (rUsed + pw > overlapCost) { break; }
                     rUsed = rUsed + pw;
@@ -436,7 +439,7 @@ public class Chunking {
         int i = 0;
         int costSum = 0;
         bool hasNonSpace = false;
-        int[] fallback = null;
+        int[]? fallback = null;
         while (i < len) {
             int b0 = text[i] & 255;
             int cp = 0;
@@ -470,9 +473,10 @@ public class Chunking {
                 }
             }
             if (used == 0) {
-                if (fallback == null) { fallback = new int[1]; }
-                int u = Encoding.DecodeCodePoint(text, i, fallback);
-                cp = fallback[0];
+                int[] fb = fallback != null ? fallback : new int[1];
+                fallback = fb;
+                int u = Encoding.DecodeCodePoint(text, i, fb);
+                cp = fb[0];
                 used = u > 0 ? u : 1;
                 w = cp < 128 ? 1 : (Chunking.IsCjk(cp) ? 4 : 2);
             }
@@ -495,10 +499,11 @@ public class Chunking {
                             ccp = c3; u2 = 3; cw = 2; // 收束字符 』」』 均非 CJK
                         }
                     } else {
-                        if (fallback == null) { fallback = new int[1]; }
-                        u2 = Encoding.DecodeCodePoint(text, end, fallback);
+                        int[] fb = fallback != null ? fallback : new int[1];
+                        fallback = fb;
+                        u2 = Encoding.DecodeCodePoint(text, end, fb);
                         if (u2 <= 0) { break; }
-                        ccp = fallback[0];
+                        ccp = fb[0];
                         cw = ccp < 128 ? 1 : (Chunking.IsCjk(ccp) ? 4 : 2);
                     }
                     if (!(ccp == 41 || ccp == 93 || ccp == 34 || ccp == 39
