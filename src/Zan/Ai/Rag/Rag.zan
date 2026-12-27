@@ -213,28 +213,35 @@ public class Rag {
         }
     }
 
-    // 单遍同时替换 {{context}} 与 {{question}}，避免检索结果内的占位符被二次展开。
+    // 单遍同时替换 {{context}} 与 {{question}}（StringView 零切片分配，避免重复扫描未消费占位符）。
     static string RenderPrompt(string template, string context, string question) {
         if (template == null || template.Length == 0) { return ""; }
         string ctx = context == null ? "" : context;
         string q = question == null ? "" : question;
-        StringBuilder sb = new StringBuilder();
+        int tlen = template.Length;
+        nint tp = (nint)template;
+        int hc = template.IndexOf("{{context}}", 0);
+        int hq = template.IndexOf("{{question}}", 0);
+        if (hc < 0 && hq < 0) { return template; }
+        StringBuilder sb = new StringBuilder(tlen + ctx.Length + q.Length);
         int at = 0;
-        while (at < template.Length) {
-            int hc = template.IndexOf("{{context}}", at);
-            int hq = template.IndexOf("{{question}}", at);
+        while (at < tlen) {
             if (hc < 0 && hq < 0) {
-                sb.Append(template.Substring(at));
+                sb.Append(new StringView(tp + (nint)at, tlen - at));
                 break;
             }
             if (hc >= 0 && (hq < 0 || hc < hq)) {
-                sb.Append(template.Substring(at, hc - at));
+                if (hc > at) { sb.Append(new StringView(tp + (nint)at, hc - at)); }
                 sb.Append(ctx);
                 at = hc + 11;
+                hc = template.IndexOf("{{context}}", at);
+                if (hq >= 0 && hq < at) { hq = template.IndexOf("{{question}}", at); }
             } else {
-                sb.Append(template.Substring(at, hq - at));
+                if (hq > at) { sb.Append(new StringView(tp + (nint)at, hq - at)); }
                 sb.Append(q);
                 at = hq + 12;
+                hq = template.IndexOf("{{question}}", at);
+                if (hc >= 0 && hc < at) { hc = template.IndexOf("{{context}}", at); }
             }
         }
         return sb.ToString();
@@ -242,19 +249,22 @@ public class Rag {
 
     public static string ReplaceToken(string text, string token, string value) {
         if (text == null || token == null) { return ""; }
-        if (token.Length == 0) { return text; }
+        int tokLen = token.Length;
+        if (tokLen == 0) { return text; }
         int hit = text.IndexOf(token, 0);
         if (hit < 0) { return text; }
-        StringBuilder sb = new StringBuilder();
+        int len = text.Length;
         string rep = value == null ? "" : value;
+        nint tp = (nint)text;
+        StringBuilder sb = new StringBuilder(len + rep.Length);
         int at = 0;
         while (hit >= 0) {
-            sb.Append(text.Substring(at, hit - at));
+            if (hit > at) { sb.Append(new StringView(tp + (nint)at, hit - at)); }
             sb.Append(rep);
-            at = hit + token.Length;
+            at = hit + tokLen;
             hit = text.IndexOf(token, at);
         }
-        sb.Append(text.Substring(at));
+        if (at < len) { sb.Append(new StringView(tp + (nint)at, len - at)); }
         return sb.ToString();
     }
 }

@@ -53,37 +53,31 @@ public class Chunking {
         return 2;
     }
 
-    // 计算 text[lo..hi) 的 4 倍刻度成本和（单遍内联 UTF-8 解码，零数组分配）。
+    // 计算 text[lo..hi) 的 4 倍刻度成本和（单遍无边界检查 UTF-8 解码，零数组分配）。
     private static int EstimateCostRange(string text, int lo, int hi) {
+        nint p = (nint)text;
         int sum = 0;
         int i = lo;
         int[]? fallback = null;
         while (i < hi) {
-            int b0 = text[i] & 255;
+            int b0 = (int)NativeMemory.At<byte>(p, (long)i);
             if (b0 < 128) {
-                sum = sum + 1;
+                int runStart = i;
                 i = i + 1;
+                while (i < hi && (int)NativeMemory.At<byte>(p, (long)i) < 128) {
+                    i = i + 1;
+                }
+                sum = sum + (i - runStart);
                 continue;
             }
-            if ((b0 & 224) == 192 && i + 1 < hi) {
-                int b1 = text[i + 1] & 255;
-                if ((b1 & 192) == 128) {
-                    int cp = ((b0 & 31) << 6) | (b1 & 63);
-                    if (cp >= 128) {
-                        // 2 字节 UTF-8 上限 U+07FF，必然非 CJK
-                        sum = sum + 2;
-                        i = i + 2;
-                        continue;
-                    }
-                }
-            } else if ((b0 & 240) == 224 && i + 2 < hi) {
-                int b1 = text[i + 1] & 255;
-                int b2 = text[i + 2] & 255;
+            if ((b0 & 240) == 224 && i + 2 < hi) {
+                int b1 = (int)NativeMemory.At<byte>(p, (long)(i + 1));
+                int b2 = (int)NativeMemory.At<byte>(p, (long)(i + 2));
                 if ((b1 & 192) == 128 && (b2 & 192) == 128) {
                     int cp = ((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63);
                     if (cp >= 2048 && (cp < 55296 || cp > 57343)) {
-                        if (cp == 12295 || (cp >= 13312 && cp <= 19903)
-                            || (cp >= 19968 && cp <= 40959) || (cp >= 63744 && cp <= 64255)) {
+                        if ((cp >= 19968 && cp <= 40959) || (cp >= 13312 && cp <= 19903)
+                            || (cp >= 63744 && cp <= 64255) || cp == 12295) {
                             sum = sum + 4;
                         } else {
                             sum = sum + 2;
@@ -92,10 +86,20 @@ public class Chunking {
                         continue;
                     }
                 }
+            } else if ((b0 & 224) == 192 && i + 1 < hi) {
+                int b1 = (int)NativeMemory.At<byte>(p, (long)(i + 1));
+                if ((b1 & 192) == 128) {
+                    int cp = ((b0 & 31) << 6) | (b1 & 63);
+                    if (cp >= 128) {
+                        sum = sum + 2;
+                        i = i + 2;
+                        continue;
+                    }
+                }
             } else if ((b0 & 248) == 240 && i + 3 < hi) {
-                int b1 = text[i + 1] & 255;
-                int b2 = text[i + 2] & 255;
-                int b3 = text[i + 3] & 255;
+                int b1 = (int)NativeMemory.At<byte>(p, (long)(i + 1));
+                int b2 = (int)NativeMemory.At<byte>(p, (long)(i + 2));
+                int b3 = (int)NativeMemory.At<byte>(p, (long)(i + 3));
                 if ((b1 & 192) == 128 && (b2 & 192) == 128 && (b3 & 192) == 128) {
                     int cp = ((b0 & 7) << 18) | ((b1 & 63) << 12) | ((b2 & 63) << 6) | (b3 & 63);
                     if (cp >= 65536 && cp <= 1114111) {
@@ -219,6 +223,7 @@ public class Chunking {
     // 分隔符优先级：
     // 0:"\n\n" 1:"\n" 2:"。" 3:"！" 4:"？" 5:"." 6:"!" 7:"?" 8:"，" 9:"," 10:" "
     private static int FindSepBounded(string text, int lo, int hi, int s, out int sepLen) {
+        nint tp = (nint)text;
         if (s == 0) {
             sepLen = 2;
             int pos = lo;
@@ -226,7 +231,7 @@ public class Chunking {
             while (pos < limit) {
                 int at = Buffer.IndexOf(text, pos, limit - pos, (byte)10);
                 if (at < 0) { return -1; }
-                if ((text[at + 1] & 255) == 10) { return at; }
+                if ((int)NativeMemory.At<byte>(tp, (long)(at + 1)) == 10) { return at; }
                 pos = at + 1;
             }
             return -1;
@@ -252,7 +257,8 @@ public class Chunking {
         while (p < lim3) {
             int at = Buffer.IndexOf(text, p, lim3 - p, (byte)b0);
             if (at < 0) { return -1; }
-            if ((text[at + 1] & 255) == b1 && (text[at + 2] & 255) == b2) { return at; }
+            if ((int)NativeMemory.At<byte>(tp, (long)(at + 1)) == b1
+                && (int)NativeMemory.At<byte>(tp, (long)(at + 2)) == b2) { return at; }
             p = at + 1;
         }
         return -1;
@@ -317,6 +323,7 @@ public class Chunking {
         if (overlapTokens >= windowTokens) { overlapTokens = windowTokens - 1; }
 
         int len = text.Length;
+        nint tp = (nint)text;
         int windowCost = windowTokens * 4;
         int overlapCost = overlapTokens * 4;
 
@@ -324,37 +331,44 @@ public class Chunking {
         int index = 0;
         int[]? fallback = null;
         while (lo < len) {
-            // 单遍推进窗口：同时累计 4x 成本与非空白标记，避免二次解码。
+            // 单遍推进窗口：无边界检查 UTF-8 解码，同时累计 4x 成本与非空白标记。
             int usedCost = 0;
             bool hasNonSpace = false;
             int i = lo;
             while (i < len) {
-                int b0 = text[i] & 255;
+                int b0 = (int)NativeMemory.At<byte>(tp, (long)i);
                 int w = 0;
                 int step = 0;
                 if (b0 < 128) {
                     w = 1;
                     step = 1;
-                } else if ((b0 & 224) == 192 && i + 1 < len && ((text[i + 1] & 255) & 192) == 128
-                    && (((b0 & 31) << 6) | (text[i + 1] & 63)) >= 128) {
-                    w = 2;
-                    step = 2;
-                } else if ((b0 & 240) == 224 && i + 2 < len
-                    && ((text[i + 1] & 255) & 192) == 128 && ((text[i + 2] & 255) & 192) == 128) {
-                    int cp = ((b0 & 15) << 12) | ((text[i + 1] & 63) << 6) | (text[i + 2] & 63);
-                    if (cp >= 2048 && (cp < 55296 || cp > 57343)) {
-                        w = (cp == 12295 || (cp >= 13312 && cp <= 19903)
-                            || (cp >= 19968 && cp <= 40959) || (cp >= 63744 && cp <= 64255)) ? 4 : 2;
-                        step = 3;
+                } else if ((b0 & 240) == 224 && i + 2 < len) {
+                    int b1 = (int)NativeMemory.At<byte>(tp, (long)(i + 1));
+                    int b2 = (int)NativeMemory.At<byte>(tp, (long)(i + 2));
+                    if ((b1 & 192) == 128 && (b2 & 192) == 128) {
+                        int cp = ((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63);
+                        if (cp >= 2048 && (cp < 55296 || cp > 57343)) {
+                            w = ((cp >= 19968 && cp <= 40959) || (cp >= 13312 && cp <= 19903)
+                                || (cp >= 63744 && cp <= 64255) || cp == 12295) ? 4 : 2;
+                            step = 3;
+                        }
                     }
-                } else if ((b0 & 248) == 240 && i + 3 < len
-                    && ((text[i + 1] & 255) & 192) == 128 && ((text[i + 2] & 255) & 192) == 128
-                    && ((text[i + 3] & 255) & 192) == 128) {
-                    int cp = ((b0 & 7) << 18) | ((text[i + 1] & 63) << 12)
-                        | ((text[i + 2] & 63) << 6) | (text[i + 3] & 63);
-                    if (cp >= 65536 && cp <= 1114111) {
-                        w = ((cp >= 131072 && cp <= 195103) || (cp >= 196608 && cp <= 205743)) ? 4 : 2;
-                        step = 4;
+                } else if ((b0 & 224) == 192 && i + 1 < len) {
+                    int b1 = (int)NativeMemory.At<byte>(tp, (long)(i + 1));
+                    if ((b1 & 192) == 128 && (((b0 & 31) << 6) | (b1 & 63)) >= 128) {
+                        w = 2;
+                        step = 2;
+                    }
+                } else if ((b0 & 248) == 240 && i + 3 < len) {
+                    int b1 = (int)NativeMemory.At<byte>(tp, (long)(i + 1));
+                    int b2 = (int)NativeMemory.At<byte>(tp, (long)(i + 2));
+                    int b3 = (int)NativeMemory.At<byte>(tp, (long)(i + 3));
+                    if ((b1 & 192) == 128 && (b2 & 192) == 128 && (b3 & 192) == 128) {
+                        int cp = ((b0 & 7) << 18) | ((b1 & 63) << 12) | ((b2 & 63) << 6) | (b3 & 63);
+                        if (cp >= 65536 && cp <= 1114111) {
+                            w = ((cp >= 131072 && cp <= 195103) || (cp >= 196608 && cp <= 205743)) ? 4 : 2;
+                            step = 4;
+                        }
                     }
                 }
                 if (step == 0) {
@@ -385,28 +399,35 @@ public class Chunking {
                 int cur = hi;
                 while (cur > 0) {
                     int prev = cur - 1;
-                    while (prev > 0 && ((text[prev] & 255) & 192) == 128) { prev = prev - 1; }
-                    int pb0 = text[prev] & 255;
+                    while (prev > 0 && ((int)NativeMemory.At<byte>(tp, (long)prev) & 192) == 128) { prev = prev - 1; }
+                    int pb0 = (int)NativeMemory.At<byte>(tp, (long)prev);
                     int pw = 0;
                     if (pb0 < 128) {
                         pw = 1;
-                    } else if ((pb0 & 224) == 192 && prev + 1 < len && ((text[prev + 1] & 255) & 192) == 128
-                        && (((pb0 & 31) << 6) | (text[prev + 1] & 63)) >= 128) {
-                        pw = 2;
-                    } else if ((pb0 & 240) == 224 && prev + 2 < len
-                        && ((text[prev + 1] & 255) & 192) == 128 && ((text[prev + 2] & 255) & 192) == 128) {
-                        int pcp = ((pb0 & 15) << 12) | ((text[prev + 1] & 63) << 6) | (text[prev + 2] & 63);
-                        if (pcp >= 2048 && (pcp < 55296 || pcp > 57343)) {
-                            pw = (pcp == 12295 || (pcp >= 13312 && pcp <= 19903)
-                                || (pcp >= 19968 && pcp <= 40959) || (pcp >= 63744 && pcp <= 64255)) ? 4 : 2;
+                    } else if ((pb0 & 240) == 224 && prev + 2 < len) {
+                        int pb1 = (int)NativeMemory.At<byte>(tp, (long)(prev + 1));
+                        int pb2 = (int)NativeMemory.At<byte>(tp, (long)(prev + 2));
+                        if ((pb1 & 192) == 128 && (pb2 & 192) == 128) {
+                            int pcp = ((pb0 & 15) << 12) | ((pb1 & 63) << 6) | (pb2 & 63);
+                            if (pcp >= 2048 && (pcp < 55296 || pcp > 57343)) {
+                                pw = ((pcp >= 19968 && pcp <= 40959) || (pcp >= 13312 && pcp <= 19903)
+                                    || (pcp >= 63744 && pcp <= 64255) || pcp == 12295) ? 4 : 2;
+                            }
                         }
-                    } else if ((pb0 & 248) == 240 && prev + 3 < len
-                        && ((text[prev + 1] & 255) & 192) == 128 && ((text[prev + 2] & 255) & 192) == 128
-                        && ((text[prev + 3] & 255) & 192) == 128) {
-                        int pcp = ((pb0 & 7) << 18) | ((text[prev + 1] & 63) << 12)
-                            | ((text[prev + 2] & 63) << 6) | (text[prev + 3] & 63);
-                        if (pcp >= 65536 && pcp <= 1114111) {
-                            pw = ((pcp >= 131072 && pcp <= 195103) || (pcp >= 196608 && pcp <= 205743)) ? 4 : 2;
+                    } else if ((pb0 & 224) == 192 && prev + 1 < len) {
+                        int pb1 = (int)NativeMemory.At<byte>(tp, (long)(prev + 1));
+                        if ((pb1 & 192) == 128 && (((pb0 & 31) << 6) | (pb1 & 63)) >= 128) {
+                            pw = 2;
+                        }
+                    } else if ((pb0 & 248) == 240 && prev + 3 < len) {
+                        int pb1 = (int)NativeMemory.At<byte>(tp, (long)(prev + 1));
+                        int pb2 = (int)NativeMemory.At<byte>(tp, (long)(prev + 2));
+                        int pb3 = (int)NativeMemory.At<byte>(tp, (long)(prev + 3));
+                        if ((pb1 & 192) == 128 && (pb2 & 192) == 128 && (pb3 & 192) == 128) {
+                            int pcp = ((pb0 & 7) << 18) | ((pb1 & 63) << 12) | ((pb2 & 63) << 6) | (pb3 & 63);
+                            if (pcp >= 65536 && pcp <= 1114111) {
+                                pw = ((pcp >= 131072 && pcp <= 195103) || (pcp >= 196608 && pcp <= 205743)) ? 4 : 2;
+                            }
                         }
                     }
                     if (pw == 0) {
@@ -434,6 +455,7 @@ public class Chunking {
         List<AiChunk> outp = new List<AiChunk>();
         if (text == null || text.Length == 0) { return outp; }
         int len = text.Length;
+        nint tp = (nint)text;
         int start = 0;
         int index = 0;
         int i = 0;
@@ -441,35 +463,56 @@ public class Chunking {
         bool hasNonSpace = false;
         int[]? fallback = null;
         while (i < len) {
-            int b0 = text[i] & 255;
+            int b0 = (int)NativeMemory.At<byte>(tp, (long)i);
             int cp = 0;
             int used = 0;
             int w = 0;
             if (b0 < 128) {
+                if (b0 != 46 && b0 != 33 && b0 != 63) {
+                    if (!hasNonSpace && (b0 != 32 && (b0 < 9 || b0 > 13))) { hasNonSpace = true; }
+                    int runStart = i;
+                    i = i + 1;
+                    while (i < len) {
+                        int nb = (int)NativeMemory.At<byte>(tp, (long)i);
+                        if (nb >= 128 || nb == 46 || nb == 33 || nb == 63) { break; }
+                        if (!hasNonSpace && (nb != 32 && (nb < 9 || nb > 13))) { hasNonSpace = true; }
+                        i = i + 1;
+                    }
+                    costSum = costSum + (i - runStart);
+                    continue;
+                }
                 cp = b0;
                 used = 1;
                 w = 1;
-            } else if ((b0 & 224) == 192 && i + 1 < len && ((text[i + 1] & 255) & 192) == 128) {
-                int c2 = ((b0 & 31) << 6) | (text[i + 1] & 63);
-                if (c2 >= 128) { cp = c2; used = 2; w = 2; }
-            } else if ((b0 & 240) == 224 && i + 2 < len
-                && ((text[i + 1] & 255) & 192) == 128 && ((text[i + 2] & 255) & 192) == 128) {
-                int c3 = ((b0 & 15) << 12) | ((text[i + 1] & 63) << 6) | (text[i + 2] & 63);
-                if (c3 >= 2048 && (c3 < 55296 || c3 > 57343)) {
-                    cp = c3;
-                    used = 3;
-                    w = (c3 == 12295 || (c3 >= 13312 && c3 <= 19903)
-                        || (c3 >= 19968 && c3 <= 40959) || (c3 >= 63744 && c3 <= 64255)) ? 4 : 2;
+            } else if ((b0 & 240) == 224 && i + 2 < len) {
+                int b1 = (int)NativeMemory.At<byte>(tp, (long)(i + 1));
+                int b2 = (int)NativeMemory.At<byte>(tp, (long)(i + 2));
+                if ((b1 & 192) == 128 && (b2 & 192) == 128) {
+                    int c3 = ((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63);
+                    if (c3 >= 2048 && (c3 < 55296 || c3 > 57343)) {
+                        cp = c3;
+                        used = 3;
+                        w = ((c3 >= 19968 && c3 <= 40959) || (c3 >= 13312 && c3 <= 19903)
+                            || (c3 >= 63744 && c3 <= 64255) || c3 == 12295) ? 4 : 2;
+                    }
                 }
-            } else if ((b0 & 248) == 240 && i + 3 < len
-                && ((text[i + 1] & 255) & 192) == 128 && ((text[i + 2] & 255) & 192) == 128
-                && ((text[i + 3] & 255) & 192) == 128) {
-                int c4 = ((b0 & 7) << 18) | ((text[i + 1] & 63) << 12)
-                    | ((text[i + 2] & 63) << 6) | (text[i + 3] & 63);
-                if (c4 >= 65536 && c4 <= 1114111) {
-                    cp = c4;
-                    used = 4;
-                    w = ((c4 >= 131072 && c4 <= 195103) || (c4 >= 196608 && c4 <= 205743)) ? 4 : 2;
+            } else if ((b0 & 224) == 192 && i + 1 < len) {
+                int b1 = (int)NativeMemory.At<byte>(tp, (long)(i + 1));
+                if ((b1 & 192) == 128) {
+                    int c2 = ((b0 & 31) << 6) | (b1 & 63);
+                    if (c2 >= 128) { cp = c2; used = 2; w = 2; }
+                }
+            } else if ((b0 & 248) == 240 && i + 3 < len) {
+                int b1 = (int)NativeMemory.At<byte>(tp, (long)(i + 1));
+                int b2 = (int)NativeMemory.At<byte>(tp, (long)(i + 2));
+                int b3 = (int)NativeMemory.At<byte>(tp, (long)(i + 3));
+                if ((b1 & 192) == 128 && (b2 & 192) == 128 && (b3 & 192) == 128) {
+                    int c4 = ((b0 & 7) << 18) | ((b1 & 63) << 12) | ((b2 & 63) << 6) | (b3 & 63);
+                    if (c4 >= 65536 && c4 <= 1114111) {
+                        cp = c4;
+                        used = 4;
+                        w = ((c4 >= 131072 && c4 <= 195103) || (c4 >= 196608 && c4 <= 205743)) ? 4 : 2;
+                    }
                 }
             }
             if (used == 0) {
@@ -486,19 +529,23 @@ public class Chunking {
             if (cp == 12290 || cp == 65281 || cp == 65311 || cp == 46 || cp == 33 || cp == 63) {
                 int end = i + used;
                 while (end < len) {
-                    int cb0 = text[end] & 255;
+                    int cb0 = (int)NativeMemory.At<byte>(tp, (long)end);
                     int ccp = 0;
                     int u2 = 0;
                     int cw = 0;
                     if (cb0 < 128) {
                         ccp = cb0; u2 = 1; cw = 1;
-                    } else if ((cb0 & 240) == 224 && end + 2 < len
-                        && ((text[end + 1] & 255) & 192) == 128 && ((text[end + 2] & 255) & 192) == 128) {
-                        int c3 = ((cb0 & 15) << 12) | ((text[end + 1] & 63) << 6) | (text[end + 2] & 63);
-                        if (c3 >= 2048 && (c3 < 55296 || c3 > 57343)) {
-                            ccp = c3; u2 = 3; cw = 2; // 收束字符 』」』 均非 CJK
+                    } else if ((cb0 & 240) == 224 && end + 2 < len) {
+                        int cb1 = (int)NativeMemory.At<byte>(tp, (long)(end + 1));
+                        int cb2 = (int)NativeMemory.At<byte>(tp, (long)(end + 2));
+                        if ((cb1 & 192) == 128 && (cb2 & 192) == 128) {
+                            int c3 = ((cb0 & 15) << 12) | ((cb1 & 63) << 6) | (cb2 & 63);
+                            if (c3 >= 2048 && (c3 < 55296 || c3 > 57343)) {
+                                ccp = c3; u2 = 3; cw = 2;
+                            }
                         }
-                    } else {
+                    }
+                    if (u2 == 0) {
                         int[] fb = fallback != null ? fallback : new int[1];
                         fallback = fb;
                         u2 = Encoding.DecodeCodePoint(text, end, fb);
@@ -536,6 +583,7 @@ public class Chunking {
         List<AiChunk> outp = new List<AiChunk>();
         if (text == null || text.Length == 0) { return outp; }
         int len = text.Length;
+        nint tp = (nint)text;
         int index = 0;
         int lo = 0;
         while (lo < len) {
@@ -545,13 +593,14 @@ public class Chunking {
             while (scan < len) {
                 int nl = Buffer.IndexOf(text, scan, len - scan, (byte)10);
                 if (nl < 0) { break; }
-                if (nl > lo && (text[nl - 1] & 255) == 13
-                    && nl + 2 < len && (text[nl + 1] & 255) == 13 && (text[nl + 2] & 255) == 10) {
+                if (nl > lo && (int)NativeMemory.At<byte>(tp, (long)(nl - 1)) == 13
+                    && nl + 2 < len && (int)NativeMemory.At<byte>(tp, (long)(nl + 1)) == 13
+                    && (int)NativeMemory.At<byte>(tp, (long)(nl + 2)) == 10) {
                     gap = nl - 1;
                     gapLen = 4;
                     break;
                 }
-                if (nl + 1 < len && (text[nl + 1] & 255) == 10) {
+                if (nl + 1 < len && (int)NativeMemory.At<byte>(tp, (long)(nl + 1)) == 10) {
                     gap = nl;
                     gapLen = 2;
                     break;
@@ -572,8 +621,9 @@ public class Chunking {
     }
 
     private static bool HasNonSpace(string text, int lo, int hi) {
+        nint tp = (nint)text;
         for (int i = lo; i < hi; i = i + 1) {
-            int c = text[i] & 255;
+            int c = (int)NativeMemory.At<byte>(tp, (long)i);
             if (c != 32 && (c < 9 || c > 13)) { return true; }
         }
         return false;
@@ -619,23 +669,24 @@ public class Chunking {
     private static int BackToCharBoundary(string text, int at) {
         if (at <= 0) { return 0; }
         if (at >= text.Length) { at = text.Length; }
+        nint tp = (nint)text;
         int i = at;
         while (i > 0) {
-            int c = text[i] & 255;
-            if ((c & 192) != 128) { return i; }
+            if (((int)NativeMemory.At<byte>(tp, (long)i) & 192) != 128) { return i; }
             i = i - 1;
         }
         return 0;
     }
 
     private static int ForwardToCharBoundary(string text, int at) {
-        if (at >= text.Length) { return text.Length; }
+        int len = text.Length;
+        if (at >= len) { return len; }
+        nint tp = (nint)text;
         int i = at;
-        while (i < text.Length) {
-            int c = text[i] & 255;
-            if ((c & 192) != 128) { return i; }
+        while (i < len) {
+            if (((int)NativeMemory.At<byte>(tp, (long)i) & 192) != 128) { return i; }
             i = i + 1;
         }
-        return text.Length;
+        return len;
     }
 }

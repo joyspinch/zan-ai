@@ -89,10 +89,16 @@ public class Retriever : IRetriever {
         }
 
         // --- RRF 融合 ---
-        // 累积表：id → (两路排名, RRF 分数, 原始分数)
+        // 累积表：id → (两路排名, RRF 分数, 原始分数)，同步记录 all 避免二次遍历字典与 TryGetValue。
+        int vCount = vHits != null ? vHits.Count : 0;
+        int bCount = bHits != null ? bHits.Count : 0;
+        int estCap = vCount + bCount;
+        if (estCap == 0) { return outp; }
         Dictionary<int, RetrieverHit> acc = new Dictionary<int, RetrieverHit>();
+        List<RetrieverHit> all = new List<RetrieverHit>(estCap);
+        double rk = (double)this.rrfK;
         if (vHits != null) {
-            for (int i = 0; i < vHits.Count; i = i + 1) {
+            for (int i = 0; i < vCount; i = i + 1) {
                 VectorHit vh = vHits[i];
                 if (vh == null) { continue; }
                 int id = vh.id;
@@ -101,16 +107,17 @@ public class Retriever : IRetriever {
                 if (!acc.TryGetValue(id, out h)) {
                     h = RetrieverHit.Of(id);
                     acc[id] = h;
+                    all.Add(h);
                 }
                 if (h.vectorRank == 0) {
                     h.vectorRank = rank;
                     h.vectorDistance = vh.distance;
                 }
-                h.score = h.score + 1.0 / ((double)this.rrfK + (double)rank);
+                h.score = h.score + 1.0 / (rk + (double)rank);
             }
         }
         if (bHits != null) {
-            for (int i = 0; i < bHits.Count; i = i + 1) {
+            for (int i = 0; i < bCount; i = i + 1) {
                 Bm25Hit bh = bHits[i];
                 if (bh == null) { continue; }
                 int id = bh.id;
@@ -119,23 +126,20 @@ public class Retriever : IRetriever {
                 if (!acc.TryGetValue(id, out h)) {
                     h = RetrieverHit.Of(id);
                     acc[id] = h;
+                    all.Add(h);
                 }
                 if (h.bm25Rank == 0) {
                     h.bm25Rank = rank;
                     h.bm25Score = bh.score;
                 }
-                h.score = h.score + 1.0 / ((double)this.rrfK + (double)rank);
+                h.score = h.score + 1.0 / (rk + (double)rank);
             }
         }
 
-        // --- 取出并排序 ---
-        List<RetrieverHit> all = new List<RetrieverHit>(acc.Count);
-        foreach (int id in acc) {
-            RetrieverHit h = null;
-            if (acc.TryGetValue(id, out h) && h != null) { all.Add(h); }
-        }
+        // --- 排序并取 Top-K ---
         RetrieverHit.SortByScore(all);
         int limit = k < all.Count ? k : all.Count;
+        outp = new List<RetrieverHit>(limit);
         for (int i = 0; i < limit; i = i + 1) {
             outp.Add(all[i]);
         }

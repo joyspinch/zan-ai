@@ -59,20 +59,60 @@ public class RetrieverHit {
         return new RetrieverHit(id);
     }
 
-    // 按 RRF 融合分数降序、同分按 id 升序排列（确定性）。
-    internal static void SortByScore(List<RetrieverHit> hits) {
-        for (int i = 0; i < hits.Count; i = i + 1) {
-            for (int j = i + 1; j < hits.Count; j = j + 1) {
-                RetrieverHit x = hits[i];
-                RetrieverHit y = hits[j];
-                bool swap = false;
-                if (y.score > x.score) { swap = true; }
-                else if (y.score == x.score && y.id < x.id) { swap = true; }
-                if (swap) {
-                    hits[i] = y;
-                    hits[j] = x;
+    private static bool ComesBefore(RetrieverHit a, RetrieverHit b) {
+        if (a.score > b.score) { return true; }
+        if (a.score < b.score) { return false; }
+        return a.id < b.id;
+    }
+
+    private static void QuickSort(List<RetrieverHit> hits, int lo, int hi) {
+        while (hi - lo > 16) {
+            int mid = lo + ((hi - lo) >> 1);
+            if (RetrieverHit.ComesBefore(hits[mid], hits[lo])) {
+                RetrieverHit t = hits[lo]; hits[lo] = hits[mid]; hits[mid] = t;
+            }
+            if (RetrieverHit.ComesBefore(hits[hi], hits[lo])) {
+                RetrieverHit t = hits[lo]; hits[lo] = hits[hi]; hits[hi] = t;
+            }
+            if (RetrieverHit.ComesBefore(hits[hi], hits[mid])) {
+                RetrieverHit t = hits[mid]; hits[mid] = hits[hi]; hits[hi] = t;
+            }
+            RetrieverHit pivot = hits[mid];
+            int i = lo;
+            int j = hi;
+            while (i <= j) {
+                while (RetrieverHit.ComesBefore(hits[i], pivot)) { i = i + 1; }
+                while (RetrieverHit.ComesBefore(pivot, hits[j])) { j = j - 1; }
+                if (i <= j) {
+                    RetrieverHit t = hits[i];
+                    hits[i] = hits[j];
+                    hits[j] = t;
+                    i = i + 1;
+                    j = j - 1;
                 }
             }
+            if (j - lo < hi - i) {
+                if (lo < j) { RetrieverHit.QuickSort(hits, lo, j); }
+                lo = i;
+            } else {
+                if (i < hi) { RetrieverHit.QuickSort(hits, i, hi); }
+                hi = j;
+            }
         }
+        for (int i = lo + 1; i <= hi; i = i + 1) {
+            RetrieverHit key = hits[i];
+            int j = i - 1;
+            while (j >= lo && RetrieverHit.ComesBefore(key, hits[j])) {
+                hits[j + 1] = hits[j];
+                j = j - 1;
+            }
+            hits[j + 1] = key;
+        }
+    }
+
+    // 按 RRF 融合分数降序、同分按 id 升序排列（确定性 O(N log N)）。
+    internal static void SortByScore(List<RetrieverHit> hits) {
+        if (hits == null || hits.Count <= 1) { return; }
+        RetrieverHit.QuickSort(hits, 0, hits.Count - 1);
     }
 }

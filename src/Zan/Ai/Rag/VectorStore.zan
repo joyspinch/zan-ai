@@ -198,18 +198,21 @@ public class VectorStore {
         return store;
     }
 
-    // double → float（可选归一化）。
+    // double → float（可选归一化；单次读取 v[i] 消除 3x 重复索引）。
     public static float[] ToFloatArray(List<double> v, bool normalize) {
         if (v == null) { return new float[0]; }
-        float[] outp = new float[v.Count];
+        int n = v.Count;
+        if (n == 0) { return new float[0]; }
+        float[] outp = new float[n];
         double sum = 0.0;
-        for (int i = 0; i < v.Count; i = i + 1) {
-            outp[i] = (float)v[i];
-            sum = sum + v[i] * v[i];
+        for (int i = 0; i < n; i = i + 1) {
+            double x = v[i];
+            outp[i] = (float)x;
+            sum = sum + x * x;
         }
         if (normalize && sum > 0.0 && sum <= 1.0e308) {
             double inv = 1.0 / Math.Sqrt(sum);
-            for (int i = 0; i < outp.Length; i = i + 1) {
+            for (int i = 0; i < n; i = i + 1) {
                 outp[i] = (float)((double)outp[i] * inv);
             }
         }

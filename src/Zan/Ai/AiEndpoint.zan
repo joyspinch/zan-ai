@@ -34,10 +34,10 @@ public class AiEndpoint {
         int plen = p.Length;
         bool needBrackets = false;
         if (hlen > 0) {
-            Span<byte> hs = new Span<byte>((nint)h, hlen);
-            if (hs[0] != 91) {
+            nint hp = (nint)h;
+            if ((int)NativeMemory.At<byte>(hp, 0L) != 91) {
                 for (int i = 0; i < hlen; i = i + 1) {
-                    if (hs[i] == 58) { needBrackets = true; break; }
+                    if ((int)NativeMemory.At<byte>(hp, (long)i) == 58) { needBrackets = true; break; }
                 }
             }
         }
@@ -60,10 +60,11 @@ public class AiEndpoint {
         }
         int total = (int)totalL;
         byte[] buf = new byte[total];
+        buf[0] = 104; buf[1] = 116; buf[2] = 116; buf[3] = 112;
         if (this.tls) {
-            Buffer.CopyString("https://", 0, buf, 0, 8);
+            buf[4] = 115; buf[5] = 58; buf[6] = 47; buf[7] = 47;
         } else {
-            Buffer.CopyString("http://", 0, buf, 0, 7);
+            buf[4] = 58; buf[5] = 47; buf[6] = 47;
         }
         int di = schemeLen;
         if (needBrackets) { buf[di] = 91; di = di + 1; }
@@ -103,18 +104,23 @@ public class AiEndpoint {
         int len = url.Length;
         if (len < 8 || len > AiEndpoint.MaxUrlLength) { return null; }
         nint up = (nint)url;
-        Span<byte> sp = new Span<byte>(up, len);
         bool tls = true;
         int port = 443;
         int start = 0;
-        if (sp[0] == 104 && sp[1] == 116 && sp[2] == 116 && sp[3] == 112
-            && sp[4] == 115 && sp[5] == 58 && sp[6] == 47 && sp[7] == 47) {
-            start = 8;
-        } else if (sp[0] == 104 && sp[1] == 116 && sp[2] == 116 && sp[3] == 112
-            && sp[4] == 58 && sp[5] == 47 && sp[6] == 47) {
-            start = 7;
-            tls = false;
-            port = 80;
+        if ((int)NativeMemory.At<byte>(up, 0L) == 104 && (int)NativeMemory.At<byte>(up, 1L) == 116
+            && (int)NativeMemory.At<byte>(up, 2L) == 116 && (int)NativeMemory.At<byte>(up, 3L) == 112) {
+            int b4 = (int)NativeMemory.At<byte>(up, 4L);
+            if (b4 == 115 && (int)NativeMemory.At<byte>(up, 5L) == 58
+                && (int)NativeMemory.At<byte>(up, 6L) == 47 && (int)NativeMemory.At<byte>(up, 7L) == 47) {
+                start = 8;
+            } else if (b4 == 58 && (int)NativeMemory.At<byte>(up, 5L) == 47
+                && (int)NativeMemory.At<byte>(up, 6L) == 47) {
+                start = 7;
+                tls = false;
+                port = 80;
+            } else {
+                return null;
+            }
         } else {
             return null;
         }
@@ -125,7 +131,7 @@ public class AiEndpoint {
         int lastColon = -1;
         bool hostSafeBeforeColon = true;
         for (int i = start; i < len; i = i + 1) {
-            int c = (int)sp[i];
+            int c = (int)NativeMemory.At<byte>(up, (long)i);
             if (c <= 32 || c >= 127 || c == 35 || c == 92 || c == 63) {
                 return null;
             }
@@ -136,8 +142,8 @@ public class AiEndpoint {
                     if (firstColon < 0) { firstColon = i; }
                     lastColon = i;
                 } else if (firstColon < 0 && hostSafeBeforeColon) {
-                    bool ok = (c >= 48 && c <= 57) || (c >= 65 && c <= 90)
-                        || (c >= 97 && c <= 122) || c == 45 || c == 46;
+                    bool ok = (c >= 97 && c <= 122) || (c >= 48 && c <= 57)
+                        || (c >= 65 && c <= 90) || c == 45 || c == 46;
                     if (!ok) { hostSafeBeforeColon = false; }
                 }
             }
@@ -148,14 +154,14 @@ public class AiEndpoint {
 
         int hostStart = start;
         int hostEnd = hpEnd;
-        if (sp[start] == 91) {
+        if ((int)NativeMemory.At<byte>(up, (long)start) == 91) {
             int rb = -1;
             for (int i = start + 1; i < hpEnd; i = i + 1) {
-                if (sp[i] == 93) { rb = i; break; }
+                if ((int)NativeMemory.At<byte>(up, (long)i) == 93) { rb = i; break; }
             }
             if (rb <= start + 1) { return null; }
             for (int i = start + 1; i < rb; i = i + 1) {
-                int c = (int)sp[i];
+                int c = (int)NativeMemory.At<byte>(up, (long)i);
                 bool ok = (c >= 48 && c <= 57) || (c >= 65 && c <= 70)
                     || (c >= 97 && c <= 102) || c == 58 || c == 46;
                 if (!ok) { return null; }
@@ -163,15 +169,15 @@ public class AiEndpoint {
             hostStart = start + 1;
             hostEnd = rb;
             if (rb + 1 < hpEnd) {
-                if (sp[rb + 1] != 58) { return null; }
-                port = AiEndpoint.ParsePortSpan(sp, rb + 2, hpEnd, port);
+                if ((int)NativeMemory.At<byte>(up, (long)(rb + 1)) != 58) { return null; }
+                port = AiEndpoint.ParsePortPtr(up, rb + 2, hpEnd, port);
             }
         } else {
             if (!hostSafeBeforeColon) { return null; }
             if (firstColon >= 0) {
                 if (firstColon == start || firstColon != lastColon) { return null; }
                 hostEnd = firstColon;
-                port = AiEndpoint.ParsePortSpan(sp, firstColon + 1, hpEnd, port);
+                port = AiEndpoint.ParsePortPtr(up, firstColon + 1, hpEnd, port);
             }
         }
         if (hostEnd <= hostStart) { return null; }
@@ -179,7 +185,7 @@ public class AiEndpoint {
         string pathStr = "";
         if (slash >= 0) {
             int pathEnd = len;
-            while (pathEnd > slash && sp[pathEnd - 1] == 47) {
+            while (pathEnd > slash && (int)NativeMemory.At<byte>(up, (long)(pathEnd - 1)) == 47) {
                 pathEnd = pathEnd - 1;
             }
             if (pathEnd > slash) {
@@ -196,12 +202,12 @@ public class AiEndpoint {
     }
 
     // 端口解析：全数字且在 1..65535 之间才认，否则回落到默认值（防超长串溢出）。
-    private static int ParsePortSpan(Span<byte> sp, int start, int end, int dflt) {
+    private static int ParsePortPtr(nint up, int start, int end, int dflt) {
         int n = end - start;
         if (n <= 0 || n > 5) { return dflt; }
         int p = 0;
         for (int i = start; i < end; i = i + 1) {
-            int c = (int)sp[i];
+            int c = (int)NativeMemory.At<byte>(up, (long)i);
             if (c < 48 || c > 57) { return dflt; }
             p = p * 10 + (c - 48);
         }

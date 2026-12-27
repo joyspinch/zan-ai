@@ -90,11 +90,38 @@ public class AiStream {
         return res;
     }
 
+    // 零前置切片提取 SSE data: 载荷，空白与 [DONE] 直接原地跳过不分配字符串。
+    internal static string? ExtractSseData(string line) {
+        if (line == null) { return null; }
+        int len = line.Length;
+        if (len < 5) { return null; }
+        nint p = (nint)line;
+        if ((int)NativeMemory.At<byte>(p, 0L) != 100 || (int)NativeMemory.At<byte>(p, 1L) != 97
+            || (int)NativeMemory.At<byte>(p, 2L) != 116 || (int)NativeMemory.At<byte>(p, 3L) != 97
+            || (int)NativeMemory.At<byte>(p, 4L) != 58) {
+            return null;
+        }
+        int lo = 5;
+        while (lo < len && (int)NativeMemory.At<byte>(p, (long)lo) <= 32) { lo = lo + 1; }
+        int hi = len;
+        while (hi > lo && (int)NativeMemory.At<byte>(p, (long)(hi - 1)) <= 32) { hi = hi - 1; }
+        int n = hi - lo;
+        if (n <= 0) { return null; }
+        if (n == 6 && (int)NativeMemory.At<byte>(p, (long)lo) == 91
+            && (int)NativeMemory.At<byte>(p, (long)(lo + 1)) == 68
+            && (int)NativeMemory.At<byte>(p, (long)(lo + 2)) == 79
+            && (int)NativeMemory.At<byte>(p, (long)(lo + 3)) == 78
+            && (int)NativeMemory.At<byte>(p, (long)(lo + 4)) == 69
+            && (int)NativeMemory.At<byte>(p, (long)(lo + 5)) == 93) {
+            return null;
+        }
+        return line.Substring(lo, n);
+    }
+
     static int HandleLine(string line, StringBuilder text, List<AiToolSlot> slots,
     AiStreamResult res, AiStreamFn onEvent, AiStreamParserFn parse) {
-        if (line.Length == 0 || !line.StartsWith("data:")) { return 1; }
-        string payload = line.Substring(5).Trim();
-        if (payload.Length == 0 || payload == "[DONE]") { return 1; }
+        string? payload = AiStream.ExtractSseData(line);
+        if (payload == null) { return 1; }
         List<AiStreamEvent> events = parse(payload);
         if (events == null) { return 1; }
         for (int i = 0; i < events.Count; i = i + 1) {
@@ -186,36 +213,40 @@ public class AiStream {
     }
 
     public static List<AiStreamEvent> OpenAiEvents(string payload) {
-        List<AiStreamEvent> events = new List<AiStreamEvent>();
+        List<AiStreamEvent> events = new List<AiStreamEvent>(2);
         JsonDoc? doc = AiStream.ParseObjectDoc(payload);
         if (doc == null) { return events; }
+        int root = doc.root;
 
-        int frameError = doc.Get(doc.root, "error");
+        int frameError = doc.Get(root, "error");
         if (frameError >= 0 && doc.KindAt(frameError) != 0) {
             events.Add(AiStream.MakeErrorEvent(doc, frameError));
             return events;
         }
 
-        int usage = doc.Get(doc.root, "usage");
+        int usage = doc.Get(root, "usage");
         if (usage >= 0 && doc.KindAt(usage) == 5) {
             AiStreamEvent e = new AiStreamEvent("usage");
-            e.inputTokens = AiStream.JsonDocInt(doc, usage, "prompt_tokens", 0);
-            e.outputTokens = AiStream.JsonDocInt(doc, usage, "completion_tokens", 0);
+            e.inputTokens = doc.IntAt(doc.Get(usage, "prompt_tokens"), 0);
+            e.outputTokens = doc.IntAt(doc.Get(usage, "completion_tokens"), 0);
             events.Add(e);
         }
 
-        int choices = doc.Get(doc.root, "choices");
+        int choices = doc.Get(root, "choices");
         if (choices < 0 || doc.KindAt(choices) != 4 || doc.Count(choices) == 0) { return events; }
         int choice = doc.FirstChild(choices);
         if (choice < 0) { return events; }
 
         int delta = doc.Get(choice, "delta");
         if (delta >= 0) {
-            string piece = AiStream.JsonDocStr(doc, delta, "content", "");
-            if (piece.Length > 0) {
-                AiStreamEvent e = new AiStreamEvent("delta");
-                e.text = piece;
-                events.Add(e);
+            int contentNode = doc.Get(delta, "content");
+            if (contentNode >= 0) {
+                string piece = doc.StrAt(contentNode, "");
+                if (piece.Length > 0) {
+                    AiStreamEvent e = new AiStreamEvent("delta");
+                    e.text = piece;
+                    events.Add(e);
+                }
             }
             int calls = doc.Get(delta, "tool_calls");
             if (calls >= 0 && doc.KindAt(calls) == 4) {
@@ -224,12 +255,12 @@ public class AiStream {
                 for (int i = 0; i < count; i = i + 1) {
                     if (one >= 0) {
                         AiStreamEvent e = new AiStreamEvent("tool");
-                        e.toolIndex = AiStream.JsonDocInt(doc, one, "index", i);
-                        e.toolId = AiStream.JsonDocStr(doc, one, "id", "");
+                        e.toolIndex = doc.IntAt(doc.Get(one, "index"), i);
+                        e.toolId = doc.StrAt(doc.Get(one, "id"), "");
                         int fn = doc.Get(one, "function");
                         if (fn >= 0) {
-                            e.toolName = AiStream.JsonDocStr(doc, fn, "name", "");
-                            e.args = AiStream.JsonDocStr(doc, fn, "arguments", "");
+                            e.toolName = doc.StrAt(doc.Get(fn, "name"), "");
+                            e.args = doc.StrAt(doc.Get(fn, "arguments"), "");
                         }
                         events.Add(e);
                     }
@@ -238,11 +269,14 @@ public class AiStream {
             }
         }
 
-        string finish = AiStream.JsonDocStr(doc, choice, "finish_reason", "");
-        if (finish.Length > 0) {
-            AiStreamEvent e = new AiStreamEvent("done");
-            e.finishReason = finish;
-            events.Add(e);
+        int finishNode = doc.Get(choice, "finish_reason");
+        if (finishNode >= 0) {
+            string finish = doc.StrAt(finishNode, "");
+            if (finish.Length > 0) {
+                AiStreamEvent e = new AiStreamEvent("done");
+                e.finishReason = finish;
+                events.Add(e);
+            }
         }
         return events;
     }
