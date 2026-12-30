@@ -1,0 +1,6 @@
+using System.Collections.Generic;
+
+namespace Zan.Ai;
+
+// 模型工具实现统一走返回值错误（isError=true），避免抛异常打断对话循环。
+public async delegate string AiToolFn(Dictionary<string, string> args);

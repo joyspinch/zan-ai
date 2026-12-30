@@ -1,10 +1,7 @@
-using System;
 using System.Collections.Generic;
 using Zan.Cube;
-using System.Text;
 using Zan.Data.Search;
 
-using Zan.Ai;
 
 namespace Zan.Ai.Rag;
 

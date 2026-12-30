@@ -4,7 +4,6 @@ using Zan.Cube;
 using Zan.Cube.Server;
 using Zan.Json;
 
-using Zan.Ai;
 
 namespace Zan.Ai.Rag;
 

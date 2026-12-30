@@ -1,0 +1,5 @@
+using System.Collections.Generic;
+
+namespace Zan.Ai;
+
+public delegate List<AiStreamEvent> AiStreamParserFn(string payload);

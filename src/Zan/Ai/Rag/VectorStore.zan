@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Zan.Cube;
 using Zan.Json;
 
-using Zan.Ai;
 
 namespace Zan.Ai.Rag;
 

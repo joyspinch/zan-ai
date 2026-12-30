@@ -1,0 +1,5 @@
+
+namespace Zan.Ai;
+
+// 流式回调：返回 false 表示调用方主动停止（stopped=true，error 为空）。
+public delegate bool AiStreamFn(AiStreamEvent e);

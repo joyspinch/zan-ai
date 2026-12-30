@@ -1,0 +1,5 @@
+using System.Collections.Generic;
+
+namespace Zan.Ai;
+
+public async delegate AiToolResult AiToolResultFn(Dictionary<string, string> args);

@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using Zan.Json;
 using Zan.Net.Http.Client;
 using Zan.Net.Sse;
-using System.Text;
-using System.Threading;
 
 namespace Zan.Ai;
 

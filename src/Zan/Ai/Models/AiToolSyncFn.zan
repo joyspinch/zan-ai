@@ -1,0 +1,5 @@
+using System.Collections.Generic;
+
+namespace Zan.Ai;
+
+public delegate string AiToolSyncFn(Dictionary<string, string> args);
