@@ -86,7 +86,7 @@ public class LlmReranker : IReranker {
             List<AiMessage> messages = new List<AiMessage>();
             messages.Add(AiMessage.System(LlmReranker.SystemPrompt()));
             messages.Add(AiMessage.User(LlmReranker.UserPrompt(query, batch)));
-            string reply = await this.client.CompleteMessages(messages,
+            string? reply = await this.client.CompleteMessages(messages,
             this.temperature, "");
             if (reply == null) {
                 this.lastError = "重排调用失败：" + this.client.lastError;
