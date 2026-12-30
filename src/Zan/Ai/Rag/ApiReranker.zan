@@ -57,7 +57,7 @@ public class ApiReranker : IReranker {
     }
 
     // 重排。
-    public async List<RerankHit> Rerank(string query, List<string> documents,
+    public async List<RerankHit>? Rerank(string query, List<string> documents,
     int topN) {
         this.lastError = "";
         List<RerankHit> outp = new List<RerankHit>();
@@ -104,7 +104,7 @@ public class ApiReranker : IReranker {
                 this.lastError = "重排服务调用失败：" + this.client.lastError;
                 return null;
             }
-            List<RerankHit> part = this.Parse(raw, start);
+            List<RerankHit>? part = this.Parse(raw, start);
             if (part == null) {
                 return null;
             }
@@ -129,13 +129,13 @@ public class ApiReranker : IReranker {
     }
 
     // 上一次失败的原因。
-    public string LastError() { return this.lastError; }
+    public string? LastError() { return this.lastError; }
 
     // 解析重排响应（公开是为了能单独测——归位、错误提取全在这里）。
     //
     // baseIndex 是本批在**原始候选数组**里的起始下标——分批时要把下标
     // 映射回全局位置。
-    public List<RerankHit> Parse(string raw, int baseIndex) {
+    public List<RerankHit>? Parse(string raw, int baseIndex) {
         if (raw == null || raw.Length == 0) {
             this.lastError = "重排服务返回的内容无法解析";
             return null;

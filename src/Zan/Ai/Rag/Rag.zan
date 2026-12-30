@@ -11,10 +11,10 @@ public class Rag {
     private AiClient client;
     private IRetriever retriever;
     private IIndexWriter writer;
-    private IReranker reranker;
+    private IReranker? reranker;
     private int chunkChars;
     private int chunkOverlap;
-    private string template;
+    private string? template;
     private int topK;
     private int recallK;
     public string lastError;
@@ -61,7 +61,7 @@ public class Rag {
         this.template = t == null ? Rag.DefaultTemplate() : t;
     }
 
-    public static string DefaultTemplate() {
+    public static string? DefaultTemplate() {
         return "请只依据下面的资料回答问题。资料里没有的信息，直接说"
         + "「资料中未提及」，不要用你自己的知识补全。\n\n"
         + "资料：\n{{context}}\n\n问题：{{question}}\n\n回答：";
@@ -78,7 +78,7 @@ public class Rag {
         for (int i = 0; i < chunks.Count; i = i + 1) {
             texts.Add(chunks[i].text);
         }
-        AiEmbedding emb = await Embeddings.EmbedChunks(this.client, chunks, true);
+        AiEmbedding? emb = await Embeddings.EmbedChunks(this.client, chunks, true);
         if (emb == null) {
             this.lastError = "向量化失败：" + this.client.lastError;
             return -1;
@@ -91,12 +91,12 @@ public class Rag {
         return ids.Count;
     }
 
-    public async RagAnswer Ask(string question) {
+    public async RagAnswer? Ask(string question) {
         return await this.AskIn(question, null);
     }
 
     // 多轮问答：仅当前问题进检索，历史只进提示词，成功后再成对写入历史。
-    public async RagAnswer AskIn(string question, Conversation conversation) {
+    public async RagAnswer? AskIn(string question, Conversation? conversation) {
         this.lastError = "";
         if (this.client == null) { this.lastError = "没有客户端"; return null; }
         if (this.retriever == null) { this.lastError = "没有检索器"; return null; }
@@ -107,7 +107,7 @@ public class Rag {
 
         List<string> one = new List<string>();
         one.Add(question);
-        AiEmbedding qemb = await Embeddings.Embed(this.client, one, true);
+        AiEmbedding? qemb = await Embeddings.Embed(this.client, one, true);
         if (qemb == null) {
             this.lastError = "查询向量化失败：" + this.client.lastError;
             return null;
@@ -127,9 +127,9 @@ public class Rag {
 
         this.rerankError = "";
         if (this.reranker != null && hits.Count > 1) {
-            List<RerankHit> ranked = await this.reranker.Rerank(question, texts, 0);
+            List<RerankHit> ranked = await this.reranker!.Rerank(question, texts, 0);
             if (ranked == null || ranked.Count == 0) {
-                this.rerankError = "重排失败（已降级为不重排）：" + this.reranker.LastError();
+                this.rerankError = "重排失败（已降级为不重排）：" + this.reranker!.LastError();
                 hits = Rag.Take<RetrieverHit>(hits, this.topK);
                 texts = Rag.Take<string>(texts, this.topK);
             } else {
@@ -162,7 +162,7 @@ public class Rag {
         answer.context = ctx.ToString();
 
         string prompt = Rag.RenderPrompt(this.template, answer.context, question);
-        string reply = "";
+        string? reply = "";
         if (conversation == null) {
             reply = await this.client.Complete("", prompt);
         } else {
@@ -214,7 +214,7 @@ public class Rag {
     }
 
     // 单遍同时替换 {{context}} 与 {{question}}（StringView 零切片分配，避免重复扫描未消费占位符）。
-    static string RenderPrompt(string template, string context, string question) {
+    static string RenderPrompt(string? template, string context, string question) {
         if (template == null || template.Length == 0) { return ""; }
         string ctx = context == null ? "" : context;
         string q = question == null ? "" : question;

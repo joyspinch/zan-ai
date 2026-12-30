@@ -46,7 +46,7 @@ namespace Zan.Ai.Rag;
 
 public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
     // 远端客户端。
-    private ZanDbClient client;
+    private ZanDbClient? client;
 
     // collection 名。
     private string collection;
@@ -120,13 +120,13 @@ public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
         if (this.client == null) { this.lastError = "没有客户端"; return false; }
         string baseId = requestId == null || requestId.Length == 0 ? "idx" : requestId;
         try {
-            JsonValue r1 = await this.client.EnsureFullTextIndexAsync(
+            JsonValue r1 = await this.client!.EnsureFullTextIndexAsync(
             this.collection, this.textField, baseId + "-text");
             if (!RemoteZanDbRetriever.Ok(r1)) {
                 this.lastError = RemoteZanDbRetriever.ErrorText(r1);
                 return false;
             }
-            JsonValue r2 = await this.client.EnsureVectorIndexAsync(
+            JsonValue r2 = await this.client!.EnsureVectorIndexAsync(
             this.collection, this.vectorField,
             new VectorIndexOptions(this.dimensions, 0), baseId + "-vector");
             if (!RemoteZanDbRetriever.Ok(r2)) {
@@ -160,7 +160,7 @@ public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
             if (meta != null && meta.Length > 0) {
                 doc.PutStr(this.metaField, meta);
             }
-            JsonValue r = await this.client.InsertAsync(this.collection, doc,
+            JsonValue r = await this.client!.InsertAsync(this.collection, doc,
             requestId);
             if (!RemoteZanDbRetriever.Ok(r)) {
                 this.lastError = RemoteZanDbRetriever.ErrorText(r);
@@ -182,7 +182,7 @@ public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
     // 要服务端分配的 id 用 `Write`（`IIndexWriter` 契约）。
     public async int AddAllAsync(List<string> texts, List<List<double>> vectors,
     string requestId) {
-        List<int> ids = await this.WriteAsync(texts, vectors, null, requestId);
+        List<int>? ids = await this.WriteAsync(texts, vectors, null, requestId);
         return ids == null ? 0 : ids.Count;
     }
 
@@ -192,8 +192,8 @@ public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
     //
     // 批量子操作各自返回自己的 id（服务端的 `insert` 返回 `NextId`），
     // 所以这里按顺序收集——不能像本地档那样用"first + i"推算。
-    public async List<int> Write(List<string> texts, List<List<double>> vectors,
-    List<string> metas) {
+    public async List<int>? Write(List<string> texts, List<List<double>> vectors,
+    List<string>? metas) {
         // request id 要在重试循环**外面**取——所以这里自动派生一个。
         // 调用方要控制幂等语义就用 `WriteAsync`（显式传 request id）。
         return await this.WriteAsync(texts, vectors, metas,
@@ -201,8 +201,8 @@ public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
     }
 
     // 批量写入（显式 request id；重试时用同一个 id 才幂等）。
-    public async List<int> WriteAsync(List<string> texts,
-    List<List<double>> vectors, List<string> metas, string requestId) {
+    public async List<int>? WriteAsync(List<string> texts,
+    List<List<double>> vectors, List<string>? metas, string requestId) {
         this.lastError = "";
         List<int> outp = new List<int>();
         if (this.client == null) { this.lastError = "没有客户端"; return null; }
@@ -238,7 +238,7 @@ public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
                 op.Put("document", doc);
                 ops.Append(op);
             }
-            JsonValue r = await this.client.BatchAsync(ops, requestId);
+            JsonValue r = await this.client!.BatchAsync(ops, requestId);
             if (!RemoteZanDbRetriever.Ok(r)) {
                 this.lastError = RemoteZanDbRetriever.ErrorText(r);
                 return null;
@@ -270,7 +270,7 @@ public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
         try {
             float[] q = queryVector == null ? new float[0]
             : RemoteZanDbRetriever.ToFloatArray(queryVector, this.normalized);
-            JsonValue r = await this.client.SearchHybridAsync(this.collection,
+            JsonValue r = await this.client!.SearchHybridAsync(this.collection,
             this.textField, queryText == null ? "" : queryText,
             this.vectorField, q, k, efSearch);
             if (!RemoteZanDbRetriever.Ok(r)) {
@@ -305,7 +305,7 @@ public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
         try {
             Dictionary<int, RetrieverHit> acc = new Dictionary<int, RetrieverHit>();
             if (queryText != null && queryText.Length > 0) {
-                JsonValue rb = await this.client.SearchTextAsync(this.collection,
+                JsonValue rb = await this.client!.SearchTextAsync(this.collection,
                 this.textField, queryText, k);
                 if (!RemoteZanDbRetriever.Ok(rb)) {
                     this.lastError = RemoteZanDbRetriever.ErrorText(rb);
@@ -324,7 +324,7 @@ public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
             if (queryVector != null) {
                 float[] q = RemoteZanDbRetriever.ToFloatArray(queryVector,
                 this.normalized);
-                JsonValue rv = await this.client.SearchVectorAsync(this.collection,
+                JsonValue rv = await this.client!.SearchVectorAsync(this.collection,
                 this.vectorField, q, k, efSearch);
                 if (!RemoteZanDbRetriever.Ok(rv)) {
                     this.lastError = RemoteZanDbRetriever.ErrorText(rv);
@@ -334,7 +334,7 @@ public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
                 for (int i = 0; i < vh.Count(); i = i + 1) {
                     JsonValue hit = vh.At(i);
                     int id = ZanDbProtocol.Member(hit, "id").AsInt(0);
-                    RetrieverHit h = null;
+                    RetrieverHit h;
                     if (!acc.TryGetValue(id, out h)) {
                         h = RetrieverHit.Of(id);
                         acc[id] = h;
@@ -344,7 +344,7 @@ public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
                 }
             }
             foreach (int id in acc) {
-                RetrieverHit h = null;
+                RetrieverHit h;
                 if (acc.TryGetValue(id, out h) && h != null) { outp.Add(h); }
             }
             // 自己算 RRF（1/(k+rank)，k=60）——远端协议的 `search_hybrid`
@@ -371,7 +371,7 @@ public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
     // 读回某个文档的正文。
     public async string TextOfAsync(int id) {
         if (this.client == null) { return ""; }
-        JsonValue r = await this.client.GetAsync(this.collection, id);
+        JsonValue r = await this.client!.GetAsync(this.collection, id);
         if (!RemoteZanDbRetriever.Ok(r)) { return ""; }
         JsonValue doc = ZanDbProtocol.Member(r, "result");
         if (doc == null || doc.IsNull()) { return ""; }
@@ -408,7 +408,7 @@ public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
     // 读回某个文档的元数据。
     public async string MetaOfAsync(int id) {
         if (this.client == null) { return ""; }
-        JsonValue r = await this.client.GetAsync(this.collection, id);
+        JsonValue r = await this.client!.GetAsync(this.collection, id);
         if (!RemoteZanDbRetriever.Ok(r)) { return ""; }
         JsonValue doc = ZanDbProtocol.Member(r, "result");
         if (doc == null || doc.IsNull()) { return ""; }
@@ -439,7 +439,7 @@ public class RemoteZanDbRetriever : IRetriever, IIndexWriter {
     // 关闭客户端。
     public void Close() {
         if (this.client != null) {
-            this.client.Close();
+            this.client!.Close();
             this.client = null;
         }
     }

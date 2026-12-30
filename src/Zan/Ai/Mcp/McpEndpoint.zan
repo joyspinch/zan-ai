@@ -16,9 +16,9 @@ public class McpEndpoint {
         this.tls = false;
     }
 
-    public string Host() { return this.host; }
+    public string? Host() { return this.host; }
     public int Port() { return this.port; }
-    public string Path() { return this.path; }
+    public string? Path() { return this.path; }
     public bool Tls() { return this.tls; }
 
     // 是否本机端点（127.0.0.1 / localhost / ::1）。MCP 服务端通常就跑
@@ -29,7 +29,7 @@ public class McpEndpoint {
     }
 
     // 请求路径：空路径补成 "/"（MCP 服务端的 JSON-RPC 入口在根）。
-    public string RequestPath() {
+    public string? RequestPath() {
         if (this.path == null || this.path.Length == 0) { return "/"; }
         return this.path;
     }
@@ -41,7 +41,7 @@ public class McpEndpoint {
     // 失败的情形：没有 scheme、host 为空、路径里有 userinfo（@）或
     // fragment（#）——后两者能骗过朴素的字符串拼接（把凭据或片段拼
     // 进请求行）。
-    public static McpEndpoint Parse(string url) {
+    public static McpEndpoint? Parse(string url) {
         if (url == null) { return null; }
         int rawLen = url.Length;
         if (rawLen < 8 || rawLen > McpEndpoint.MaxUrlLength) { return null; }

@@ -24,7 +24,7 @@ public class McpToolResult {
     public bool isError;
 
     // 原始内容数组（保真：非文本项只能从这里看）。
-    public JsonValue contents;
+    public JsonValue? contents;
 
     public McpToolResult() {
         this.text = "";
@@ -42,7 +42,7 @@ public class McpToolResult {
     //
     // 没有 `content` 字段**不算解析失败**——那是一个空结果，不是坏
     // 响应。`isError` 缺省为 false。
-    public static McpToolResult FromResult(JsonValue result) {
+    public static McpToolResult? FromResult(JsonValue result) {
         if (result == null || !result.IsObject()) { return null; }
         McpToolResult r = new McpToolResult();
         r.isError = result.Bool("isError", false);

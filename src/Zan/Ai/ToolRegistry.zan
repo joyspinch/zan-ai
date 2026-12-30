@@ -58,7 +58,7 @@ public class ToolRegistry {
     public List<AiTool> Declarations() {
         List<AiTool> outp = new List<AiTool>(this.tools.Count);
         foreach (string k in this.tools) {
-            AiToolImpl impl = null;
+            AiToolImpl impl;
             if (this.tools.TryGetValue(k, out impl) && impl != null) {
                 outp.Add(impl.tool);
             }
@@ -84,14 +84,14 @@ public class ToolRegistry {
             this.lastError = "没有这个工具：" + (call.name == null ? "" : call.name);
             return AiToolResult.Error(call.id == null ? "" : call.id, this.lastError);
         }
-        Dictionary<string, string> args = call.ParseArgs();
+        Dictionary<string, string>? args = call.ParseArgs();
         if (args == null) {
             this.lastError = "工具参数不是合法 JSON：" + call.name;
             return AiToolResult.Error(call.id, this.lastError);
         }
         AiToolImpl impl = this.tools[call.name];
         if (impl.resultFn != null) {
-            AiToolResult r = await impl.resultFn(args);
+            AiToolResult r = await impl.resultFn!(args);
             if (r == null) {
                 this.lastError = "工具执行失败：" + call.name;
                 return AiToolResult.Error(call.id, this.lastError);
@@ -100,11 +100,11 @@ public class ToolRegistry {
             if (r.isError) { this.lastError = r.content; }
             return r;
         }
-        string outp = null;
+        string? outp = null;
         if (impl.syncFn != null) {
-            outp = impl.syncFn(args);
+            outp = impl.syncFn!(args);
         } else if (impl.fn != null) {
-            outp = await impl.fn(args);
+            outp = await impl.fn!(args);
         }
         if (outp == null) {
             this.lastError = "工具执行失败：" + call.name;

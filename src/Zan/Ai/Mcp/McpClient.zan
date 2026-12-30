@@ -7,17 +7,17 @@ namespace Zan.Ai.Mcp;
 // MCP（JSON-RPC 2.0）客户端：失败一律返回 null/false 并写入 lastError（外部依赖不抛异常）；
 // 除 Initialize 外所有方法要求先完成握手，且一次仅在途一条请求（协议 2025-06-18 已取消批处理）。
 public class McpClient : IDisposable {
-    private McpTransportFn transport;
-    private McpHttpTransport http;
+    private McpTransportFn? transport;
+    private McpHttpTransport? http;
     private int nextId;
     private bool initialized;
     private bool changingSession;
     private string clientName;
     private string clientVersion;
     public string lastError;
-    public McpServerInfo serverInfo;
+    public McpServerInfo? serverInfo;
 
-    public static string ProtocolVersion() { return "2025-06-18"; }
+    public static string? ProtocolVersion() { return "2025-06-18"; }
 
     // url 不合法时不抛异常，写入 lastError 并在握手时失败。
     public McpClient(string url, string token) {
@@ -29,13 +29,13 @@ public class McpClient : IDisposable {
         this.serverInfo = null;
         this.transport = null;
         this.http = null;
-        McpEndpoint ep = McpEndpoint.Parse(url);
+        McpEndpoint? ep = McpEndpoint.Parse(url);
         if (ep == null) {
             this.lastError = "MCP 服务地址不合法: " + url;
             return;
         }
         this.http = new McpHttpTransport(ep, token);
-        this.transport = this.http.Send;
+        this.transport = this.http!.Send;
     }
 
     // 注入传输不归本客户端负责关闭。
@@ -57,7 +57,7 @@ public class McpClient : IDisposable {
     }
 
     public void SetTimeouts(int connectMs, int readMs, int totalMs) {
-        if (this.http != null) { this.http.SetTimeouts(connectMs, readMs, totalMs); }
+        if (this.http != null) { this.http!.SetTimeouts(connectMs, readMs, totalMs); }
     }
 
     public bool Initialized() {
@@ -65,7 +65,7 @@ public class McpClient : IDisposable {
     }
 
     public void Close() {
-        if (this.http != null) { this.http.Close(); }
+        if (this.http != null) { this.http!.Close(); }
     }
 
     public void Dispose() { this.Close(); }
@@ -77,7 +77,7 @@ public class McpClient : IDisposable {
         this.serverInfo = null;
         try {
             if (this.http == null) { return true; }
-            McpTransportResult resp = await this.http.EndSession();
+            McpTransportResult? resp = await this.http!.EndSession();
             if (resp == null || resp.status == 404 || (resp.status >= 200 && resp.status < 300)) {
                 return true;
             }
@@ -109,10 +109,10 @@ public class McpClient : IDisposable {
             params["capabilities"] = JsonValue.NewObject();
             params["clientInfo"] = info;
 
-            if (this.http != null) { this.http.SetSession(""); }
-            JsonValue result = await this.Request("initialize", params);
+            if (this.http != null) { this.http!.SetSession(""); }
+            JsonValue? result = await this.Request("initialize", params);
             if (result == null) { return false; }
-            McpServerInfo info2 = McpServerInfo.FromResult(result);
+            McpServerInfo? info2 = McpServerInfo.FromResult(result);
             if (info2 == null) {
                 this.lastError = "MCP 握手结果无法解析";
                 return false;
@@ -126,10 +126,10 @@ public class McpClient : IDisposable {
         }
     }
 
-    public async List<McpTool> ListTools() {
+    public async List<McpTool>? ListTools() {
         this.lastError = "";
         if (!this.RequireInit()) { return null; }
-        JsonValue result = await this.Request("tools/list", null);
+        JsonValue? result = await this.Request("tools/list", null);
         if (result == null) { return null; }
         JsonValue arr = result["tools"];
         if (!arr.IsArray()) {
@@ -138,25 +138,25 @@ public class McpClient : IDisposable {
         }
         List<McpTool> outp = new List<McpTool>();
         foreach (JsonValue item in arr) {
-            McpTool t = McpTool.FromJson(item);
+            McpTool? t = McpTool.FromJson(item);
             if (t != null) { outp.Add(t); }
         }
         return outp;
     }
 
     // 远端工具报错（isError=true）仍返回 McpToolResult；传输或协议失败才返回 null。
-    public async McpToolResult CallTool(string name, Dictionary<string, string> args) {
+    public async McpToolResult? CallTool(string name, Dictionary<string, string> args) {
         return await this.CallTool(name, args == null ? "{}" : Json.Serialize(args));
     }
 
-    public async McpToolResult CallTool(string name, string argsJson) {
+    public async McpToolResult? CallTool(string name, string argsJson) {
         this.lastError = "";
         if (!this.RequireInit()) { return null; }
         if (name == null || name.Length == 0) {
             this.lastError = "工具名不能为空";
             return null;
         }
-        JsonValue parsedArgs = null;
+        JsonValue? parsedArgs = null;
         if (argsJson != null && argsJson.Length > 0) {
             try {
                 parsedArgs = JsonValue.Parse(argsJson);
@@ -171,7 +171,7 @@ public class McpClient : IDisposable {
         return await this.CallToolCore(name, parsedArgs);
     }
 
-    public async McpToolResult CallTool(string name, JsonValue args) {
+    public async McpToolResult? CallTool(string name, JsonValue args) {
         this.lastError = "";
         if (!this.RequireInit()) { return null; }
         if (name == null || name.Length == 0) {
@@ -181,13 +181,13 @@ public class McpClient : IDisposable {
         return await this.CallToolCore(name, args);
     }
 
-    async McpToolResult CallToolCore(string name, JsonValue args) {
+    async McpToolResult? CallToolCore(string name, JsonValue? args) {
         JsonValue params = JsonValue.NewObject();
         params["name"] = name;
         params["arguments"] = args == null ? JsonValue.NewObject() : args;
-        JsonValue result = await this.Request("tools/call", params);
+        JsonValue? result = await this.Request("tools/call", params);
         if (result == null) { return null; }
-        McpToolResult r = McpToolResult.FromResult(result);
+        McpToolResult? r = McpToolResult.FromResult(result);
         if (r == null) {
             this.lastError = "tools/call 的结果无法解析";
             return null;
@@ -195,10 +195,10 @@ public class McpClient : IDisposable {
         return r;
     }
 
-    public async List<McpResource> ListResources() {
+    public async List<McpResource>? ListResources() {
         this.lastError = "";
         if (!this.RequireInit()) { return null; }
-        JsonValue result = await this.Request("resources/list", null);
+        JsonValue? result = await this.Request("resources/list", null);
         if (result == null) { return null; }
         JsonValue arr = result["resources"];
         if (!arr.IsArray()) {
@@ -207,14 +207,14 @@ public class McpClient : IDisposable {
         }
         List<McpResource> outp = new List<McpResource>();
         foreach (JsonValue item in arr) {
-            McpResource r = McpResource.FromJson(item);
+            McpResource? r = McpResource.FromJson(item);
             if (r != null) { outp.Add(r); }
         }
         return outp;
     }
 
     // 取 contents 首项的 text，缺失则回退 base64 blob。
-    public async string ReadResource(string uri) {
+    public async string? ReadResource(string uri) {
         this.lastError = "";
         if (!this.RequireInit()) { return null; }
         if (uri == null || uri.Length == 0) {
@@ -223,7 +223,7 @@ public class McpClient : IDisposable {
         }
         JsonValue params = JsonValue.NewObject();
         params["uri"] = uri;
-        JsonValue result = await this.Request("resources/read", params);
+        JsonValue? result = await this.Request("resources/read", params);
         if (result == null) { return null; }
         JsonValue contents = result["contents"];
         if (!contents.IsArray() || contents.Count() == 0) {
@@ -243,7 +243,7 @@ public class McpClient : IDisposable {
     public async bool Ping() {
         this.lastError = "";
         if (!this.RequireInit()) { return false; }
-        JsonValue result = await this.Request("ping", null);
+        JsonValue? result = await this.Request("ping", null);
         return result != null;
     }
 
@@ -268,14 +268,14 @@ public class McpClient : IDisposable {
         return false;
     }
 
-    async JsonValue Request(string method, JsonValue params) {
+    async JsonValue? Request(string method, JsonValue? params) {
         int id = this.nextId;
         this.nextId = id + 1;
         JsonValue req = JsonValue.NewObject();
         req["jsonrpc"] = "2.0"; req["id"] = id; req["method"] = method;
         if (params != null) { req["params"] = params; }
 
-        McpTransportResult resp = await this.Send(req);
+        McpTransportResult? resp = await this.Send(req);
         if (resp == null) { return null; }
         if (resp.status < 200 || resp.status >= 300) {
             this.lastError = "MCP 服务返回 " + Convert.ToString(resp.status) + McpClient.Snippet(resp.body);
@@ -286,7 +286,7 @@ public class McpClient : IDisposable {
             this.lastError = "MCP 服务返回了空响应";
             return null;
         }
-        JsonValue doc = null;
+        JsonValue? doc = null;
         try {
             doc = JsonValue.Parse(text);
         } catch (Exception e) {
@@ -314,16 +314,16 @@ public class McpClient : IDisposable {
             return null;
         }
         if (method == "initialize" && this.http != null) {
-            this.http.SetSession(resp.sessionId);
+            this.http!.SetSession(resp.sessionId);
         }
         return result;
     }
 
-    async bool Notify(string method, JsonValue params) {
+    async bool Notify(string method, JsonValue? params) {
         JsonValue req = JsonValue.NewObject();
         req["jsonrpc"] = "2.0"; req["method"] = method;
         if (params != null) { req["params"] = params; }
-        McpTransportResult resp = await this.Send(req);
+        McpTransportResult? resp = await this.Send(req);
         if (resp == null) { return false; }
         if (resp.status < 200 || resp.status >= 300) {
             this.lastError = "MCP 服务返回 " + Convert.ToString(resp.status) + McpClient.Snippet(resp.body);
@@ -332,14 +332,14 @@ public class McpClient : IDisposable {
         return true;
     }
 
-    async McpTransportResult Send(JsonValue req) {
+    async McpTransportResult? Send(JsonValue req) {
         if (this.transport == null) {
             if (this.lastError.Length == 0) { this.lastError = "没有传输"; }
             return null;
         }
-        McpTransportResult r = null;
+        McpTransportResult? r = null;
         try {
-            r = await this.transport(req.ToJson());
+            r = await this.transport!(req.ToJson());
         } catch (Exception e) {
             this.lastError = "MCP 传输失败：" + e.Message;
             return null;

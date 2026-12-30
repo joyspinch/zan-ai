@@ -42,7 +42,7 @@ public class AiClient : IDisposable, IChat {
     // 出网机械层（B-ID167② 提炼）：端点 → HttpClient 缓存、POST 重试
     // 骨架与错误文案提取都在 `AiHttp`，本类只留协议面（鉴权头、路径、
     // 消息体的 JSON 形状）。
-    private AiHttp http;
+    private AiHttp? http;
     private string cachedBaseUrl;
     private AiEndpoint? cachedEndpoint;
     private string cachedCanonical;
@@ -80,7 +80,7 @@ public class AiClient : IDisposable, IChat {
     // 不关的话，池子里的 keep-alive 连接会一直挂着到进程退出——服务端
     // 那边也是（半开连接）。
     public void Close() {
-        this.http.Close();
+        this.http!.Close();
     }
 
     public void Dispose() { this.Close(); }
@@ -603,9 +603,9 @@ public class AiClient : IDisposable, IChat {
     private HttpClient StreamClient(AiEndpoint ep) {
         string key = (ep == this.cachedEndpoint && this.cachedSseKey.Length > 0)
             ? this.cachedSseKey : (ep.Canonical() + "|sse");
-        HttpClient? cached = this.http.CacheGet(key);
+        HttpClient? cached = this.http!.CacheGet(key);
         if (cached != null) { return cached; }
-        HttpClient http = this.http.CreateClient(ep);
+        HttpClient http = this.http!.CreateClient(ep);
         ExternalCallPolicy p = AiHttp.BuildPolicy(this.config, ep)
             .IdleTimeout(this.config.readTimeoutMs)
             .NoTotalTimeout()
@@ -616,7 +616,7 @@ public class AiClient : IDisposable, IChat {
         if (this.config.apiKey.Length > 0) {
             http.SetHeader("Authorization", "Bearer " + this.config.apiKey);
         }
-        return this.http.CacheGetOrPut(key, http);
+        return this.http!.CacheGetOrPut(key, http);
     }
 
     // ------------------------------------------------------------------
@@ -629,7 +629,7 @@ public class AiClient : IDisposable, IChat {
     // 不该写两遍）。包内调用不会绕过 lastError 的约定。
     // 重试骨架与错误文案在 `AiHttp.Post`（B-ID167② 提炼）。
     public async string? PostJson(AiEndpoint ep, string path, string payload) {
-        AiPostResult result = await this.http.Post(this.config, payload, "AI",
+        AiPostResult result = await this.http!.Post(this.config, payload, "AI",
             () => this.Client(ep), () => ep.Path() + path);
         string? err = result.error;
         if (err != null) { this.lastError = err; }
@@ -644,16 +644,16 @@ public class AiClient : IDisposable, IChat {
     private HttpClient Client(AiEndpoint ep) {
         string key = (ep == this.cachedEndpoint && this.cachedCanonical.Length > 0)
             ? this.cachedCanonical : ep.Canonical();
-        HttpClient? cached = this.http.CacheGet(key);
+        HttpClient? cached = this.http!.CacheGet(key);
         if (cached != null) { return cached; }
-        HttpClient http = this.http.CreateClient(ep);
+        HttpClient http = this.http!.CreateClient(ep);
         http.SetCallPolicy(AiHttp.BuildPolicy(this.config, ep));
         http.SetHeader("Content-Type", "application/json");
         http.SetHeader("Accept", "application/json");
         if (this.config.apiKey.Length > 0) {
             http.SetHeader("Authorization", "Bearer " + this.config.apiKey);
         }
-        return this.http.CacheGetOrPut(key, http);
+        return this.http!.CacheGetOrPut(key, http);
     }
 
     // ------------------------------------------------------------------

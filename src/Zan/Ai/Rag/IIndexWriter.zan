@@ -40,7 +40,7 @@ public interface IIndexWriter {
     // texts / vectors / metas 三者等长；metas 可为 null（当无元数据）。
     // 失败返回 null（原因在 `LastError`）。
     async List<int> Write(List<string> texts, List<List<double>> vectors,
-    List<string> metas);
+    List<string>? metas);
 
     // 上一次失败的原因（成功时为空串）。
     string LastError();

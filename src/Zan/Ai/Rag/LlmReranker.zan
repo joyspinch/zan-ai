@@ -62,7 +62,7 @@ public class LlmReranker : IReranker {
     }
 
     // 重排。
-    public async List<RerankHit> Rerank(string query, List<string> documents,
+    public async List<RerankHit>? Rerank(string query, List<string> documents,
     int topN) {
         this.lastError = "";
         List<RerankHit> outp = new List<RerankHit>();

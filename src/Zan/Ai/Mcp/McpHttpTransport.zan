@@ -26,7 +26,7 @@ public class McpHttpTransport : IDisposable {
     private const string SESSION_HEADER = "Mcp-Session-Id";
 
     private HttpClient http;
-    private string path;
+    private string? path;
     private int connectMs;
     private int readMs;
     private int totalMs;
@@ -108,7 +108,7 @@ public class McpHttpTransport : IDisposable {
     }
 
     // 返回 null 表示服务端未分配会话。DELETE 完成或失败后都释放本地连接。
-    internal async McpTransportResult EndSession() {
+    internal async McpTransportResult? EndSession() {
         try {
             if (!this.hasSession) { return null; }
             using (HttpResponse resp = await this.http.SendAsync("DELETE", this.path, "")) {

@@ -7,7 +7,7 @@ namespace Zan.Ai;
 // OpenAI 兼容 /v1/embeddings 客户端：按响应 index 归位并校验所有向量维度一致。
 public class Embeddings {
     // 向量化一批文本（normalize=true 时原地归一化到单位长度）；失败返回 null 并写 client.lastError。
-    public static async AiEmbedding Embed(AiClient client, List<string> texts,
+    public static async AiEmbedding? Embed(AiClient client, List<string> texts,
     bool normalize) {
         if (client == null) { return null; }
         if (texts == null || texts.Count == 0) {
@@ -41,7 +41,7 @@ public class Embeddings {
     }
 
     // 解析 /v1/embeddings JSON 响应（按 index 归位并校验同维）；失败返回 null 并写 client.lastError。
-    public static AiEmbedding ParseResponse(AiClient client, string raw,
+    public static AiEmbedding? ParseResponse(AiClient client, string raw,
     int expected, bool normalize) {
         if (client == null) { return null; }
         if (expected < 0) {
@@ -53,7 +53,7 @@ public class Embeddings {
             return null;
         }
         // JsonDoc.Parse 扁平线性解析，零多余树状堆分配与垃圾回收开销
-        JsonDoc doc = null;
+        JsonDoc? doc = null;
         try {
             doc = JsonDoc.Parse(raw);
         } catch (Exception e) {
@@ -138,11 +138,11 @@ public class Embeddings {
 
     // 向量化（不归一化）。
     public static async AiEmbedding Embed(AiClient client, List<string> texts) {
-        return await Embeddings.Embed(client, texts, false);
+        return await Embeddings.Embed(client, texts, false)!;
     }
 
     // 向量化一组块（分块 → 向量），块的顺序与向量顺序一一对应。
-    public static async AiEmbedding EmbedChunks(AiClient client,
+    public static async AiEmbedding? EmbedChunks(AiClient client,
     List<AiChunk> chunks, bool normalize) {
         if (chunks == null) { return null; }
         List<string> texts = new List<string>();

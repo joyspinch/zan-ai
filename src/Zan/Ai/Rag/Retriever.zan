@@ -77,13 +77,13 @@ public class Retriever : IRetriever {
         if (k < 1) { return outp; }
 
         // --- 第一路：向量 ---
-        List<VectorHit> vHits = null;
+        List<VectorHit>? vHits = null;
         if (this.vectors != null && queryVector != null) {
             vHits = this.vectors.Search(queryVector, this.candidatePool);
         }
 
         // --- 第二路：BM25 ---
-        List<Bm25Hit> bHits = null;
+        List<Bm25Hit>? bHits = null;
         if (this.keyword != null && queryText != null && queryText.Length > 0) {
             bHits = this.keyword.SearchTop(queryText, this.candidatePool);
         }
@@ -103,7 +103,7 @@ public class Retriever : IRetriever {
                 if (vh == null) { continue; }
                 int id = vh.id;
                 int rank = i + 1;   // 1 起
-                RetrieverHit h = null;
+                RetrieverHit h;
                 if (!acc.TryGetValue(id, out h)) {
                     h = RetrieverHit.Of(id);
                     acc[id] = h;
@@ -122,7 +122,7 @@ public class Retriever : IRetriever {
                 if (bh == null) { continue; }
                 int id = bh.id;
                 int rank = i + 1;
-                RetrieverHit h = null;
+                RetrieverHit h;
                 if (!acc.TryGetValue(id, out h)) {
                     h = RetrieverHit.Of(id);
                     acc[id] = h;

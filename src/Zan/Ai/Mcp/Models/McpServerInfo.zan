@@ -48,7 +48,7 @@ public class McpServerInfo {
     }
 
     // 从 `initialize` 的 result 解析。
-    public static McpServerInfo FromResult(JsonValue result) {
+    public static McpServerInfo? FromResult(JsonValue result) {
         if (result == null || !result.IsObject()) { return null; }
         McpServerInfo info = new McpServerInfo();
         info.protocolVersion = result.Str("protocolVersion", "");

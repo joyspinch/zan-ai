@@ -6,10 +6,10 @@ using Zan.Ai;
 namespace Zan.Ai.Tools;
 
 internal class AiToolImpl {
-    public AiTool tool;
-    public AiToolFn fn;
-    public AiToolSyncFn syncFn;
-    public AiToolResultFn resultFn;
+    public AiTool? tool;
+    public AiToolFn? fn;
+    public AiToolSyncFn? syncFn;
+    public AiToolResultFn? resultFn;
 
     public AiToolImpl() {
         this.tool = null;
@@ -40,5 +40,5 @@ internal class AiToolImpl {
         return impl;
     }
 
-    public string Name() { return this.tool == null ? "" : this.tool.name; }
+    public string Name() { return this.tool == null ? "" : this.tool!.name; }
 }

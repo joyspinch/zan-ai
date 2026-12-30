@@ -58,7 +58,7 @@ internal class McpToolBinding {
             return AiToolResult.Error("", "没有 MCP 客户端");
         }
         try {
-            McpToolResult r = await this.client.CallTool(this.name, args);
+            McpToolResult? r = await this.client.CallTool(this.name, args);
             if (r == null) {
                 string err = this.client.lastError == null ? "" : this.client.lastError;
                 return AiToolResult.Error("", err);

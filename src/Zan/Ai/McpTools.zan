@@ -12,7 +12,7 @@ public class McpTools {
     public static async int RegisterAll(McpClient client, ToolRegistry registry,
                                         string prefix) {
         if (client == null || registry == null) { return 0; }
-        List<McpTool> tools = await client.ListTools();
+        List<McpTool>? tools = await client.ListTools();
         if (tools == null) { return 0; }
         int before = registry.Count();
         for (int i = 0; i < tools.Count; i = i + 1) {
@@ -21,7 +21,7 @@ public class McpTools {
             string local = t.name;
             if (prefix != null && prefix.Length > 0) { local = prefix + t.name; }
             string desc = t.description == null ? "" : t.description;
-            string schema = t.inputSchema == null ? "" : t.inputSchema.ToJson();
+            string schema = t.inputSchema == null ? "" : t.inputSchema!.ToJson();
             AiTool decl = new AiTool(local, desc, schema);
             McpToolBinding binding = new McpToolBinding(client, t.name);
             registry.RegisterResult(decl, binding.InvokeResult);

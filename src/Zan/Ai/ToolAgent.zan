@@ -20,10 +20,10 @@ public class ToolAgent {
     }
 
     public void SetTemperature(double t) { this.temperature = t; }
-    public List<ToolEvent> Events() { return this.events; }
+    public List<ToolEvent>? Events() { return this.events; }
 
     // 复制传入 messages 并执行多轮工具调用直到给出最终答复或触及 MaxCalls 上限。
-    public async List<AiMessage> Run(List<AiMessage> messages) {
+    public async List<AiMessage>? Run(List<AiMessage> messages) {
         this.lastError = "";
         this.events.Clear();
         if (this.client == null) { this.lastError = "没有客户端"; return null; }

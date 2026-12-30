@@ -7,7 +7,7 @@ namespace Zan.Ai.Rag;
 // 一条引用（命中的块实体模型）。
 public class RagCitation {
     public int id;
-    public string text;
+    public string text = "";
 
     // RRF 融合分数。
     public double score;

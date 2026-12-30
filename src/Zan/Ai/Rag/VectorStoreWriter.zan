@@ -56,8 +56,8 @@ public class VectorStoreWriter : IIndexWriter {
     }
 
     // 批量写入，返回分配的 id 列表。
-    public async List<int> Write(List<string> texts, List<List<double>> vectors,
-    List<string> metas) {
+    public async List<int>? Write(List<string> texts, List<List<double>> vectors,
+    List<string>? metas) {
         this.lastError = "";
         List<int> outp = new List<int>();
         if (this.store == null) { this.lastError = "没有向量库"; return null; }

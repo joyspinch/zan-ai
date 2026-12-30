@@ -12,7 +12,7 @@ namespace Zan.Ai.Rag;
 // 需与服务端原始向量逐位比对时应直接使用 AiEmbedding.vectors）。
 public class VectorStore {
     // 索引（null 表示还没建索引——维度未知前无法建）。
-    private VectorIndex index;
+    private VectorIndex? index;
 
     // 维度（0 = 未知）。
     private int dimensions;
@@ -42,7 +42,7 @@ public class VectorStore {
     // 索引里的条目数。
     public int Count() {
         if (this.index == null) { return 0; }
-        return this.index.Count();
+        return this.index!.Count();
     }
 
     // 存一条记录（重复 id 为替换；维度不符抛 ArgumentException）。
@@ -55,7 +55,7 @@ public class VectorStore {
             + Convert.ToString(this.dimensions) + "，实际 "
             + Convert.ToString(vector == null ? 0 : vector.Count) + "）");
         }
-        this.index.Add(id, VectorStore.ToFloatArray(vector, this.normalized));
+        this.index!.Add(id, VectorStore.ToFloatArray(vector, this.normalized));
         this.texts[id] = text == null ? "" : text;
         this.metadata[id] = meta == null ? "" : meta;
     }
@@ -82,7 +82,7 @@ public class VectorStore {
     public List<VectorHit> Search(List<double> query, int k, int efSearch) {
         if (this.index == null || query == null || k < 1) { return new List<VectorHit>(); }
         float[] q = VectorStore.ToFloatArray(query, this.normalized);
-        return this.index.Search(q, k, efSearch);
+        return this.index!.Search(q, k, efSearch);
     }
 
     // 原文（命中后回原文）。
@@ -117,7 +117,7 @@ public class VectorStore {
         w.WriteProperty("normalized", this.normalized);
         if (this.index != null) {
             w.WritePropertyName("index");
-            w.WriteRaw(this.index.ExportState().ToJson());
+            w.WriteRaw(this.index!.ExportState().ToJson());
         }
         List<int> ids = this.Ids();
         w.WritePropertyName("ids");
@@ -149,7 +149,7 @@ public class VectorStore {
         if (json == null || json.Length == 0 || json.Length > 67108864) {
             throw new ArgumentException("向量存储状态不是合法 JSON 对象");
         }
-        JsonDoc doc = null;
+        JsonDoc? doc = null;
         try {
             doc = JsonDoc.Parse(json);
         } catch (Exception _ex) {
